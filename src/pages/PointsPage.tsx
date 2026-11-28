@@ -1,5 +1,14 @@
-import { useEffect, useState } from 'react';
-import { Coins, Plus, RotateCcw, ChevronLeft, ChevronRight } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  Check,
+  Coins,
+  Plus,
+  RotateCcw,
+  ChevronLeft,
+  ChevronRight,
+  Search,
+  X,
+} from 'lucide-react';
 import { apiFetch } from '../lib/api.ts';
 import {
   Card,
@@ -18,11 +27,24 @@ interface PointsPageProps {
   onToast: (type: 'success' | 'error', text: string) => void;
 }
 
+interface AcademicProgramRef {
+  id: string;
+  code: string;
+  name: string;
+}
+
+interface AcademicClassRef {
+  id: string;
+  name: string;
+  study_program_id: string;
+  study_program_name?: string;
+}
+
 export function PointsPage({ onToast }: PointsPageProps) {
   const [transactions, setTransactions] = useState<PointTransaction[]>([]);
   const [students, setStudents] = useState<StudentProfile[]>([]);
-  const [classes, setClasses] = useState<Array<{ id: string; name: string }>>([]);
-  const [programs, setPrograms] = useState<Array<{ id: string; name: string }>>([]);
+  const [classes, setClasses] = useState<AcademicClassRef[]>([]);
+  const [programs, setPrograms] = useState<AcademicProgramRef[]>([]);
   const [settings, setSettings] = useState<SystemSettings | null>(null);
 
   const [search, setSearch] = useState('');
@@ -33,9 +55,11 @@ export function PointsPage({ onToast }: PointsPageProps) {
 
   const [awardOpen, setAwardOpen] = useState(false);
   const [targetType, setTargetType] = useState<'single' | 'selected' | 'class' | 'study_program'>(
-    'single'
+    'selected'
   );
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [awardScopeFilter, setAwardScopeFilter] = useState('');
+  const [studentQuery, setStudentQuery] = useState('');
   const [source, setSource] = useState<'question' | 'critical_question' | 'discussion' | 'bonus'>(
     'question'
   );
@@ -48,12 +72,33 @@ export function PointsPage({ onToast }: PointsPageProps) {
 
   const loadMeta = async () => {
     try {
-      const [sRes, refRes, setRes] = await Promise.all([
-        apiFetch<{ students: StudentProfile[] }>('/api/admin/students?limit=100'),
-        apiFetch<{ programs: any[]; classes: any[] }>('/api/reference/academic'),
+      const [firstStudentRes, refRes, setRes] = await Promise.all([
+        apiFetch<{ students: StudentProfile[]; pagination?: { totalPages: number } }>(
+          '/api/admin/students?limit=100&page=1'
+        ),
+        apiFetch<{ programs: AcademicProgramRef[]; classes: AcademicClassRef[] }>(
+          '/api/reference/academic'
+        ),
         apiFetch<{ settings: SystemSettings }>('/api/admin/settings'),
       ]);
-      setStudents(sRes.students);
+
+      let allStudents = [...firstStudentRes.students];
+      const totalStudentPages = firstStudentRes.pagination?.totalPages ?? 1;
+      if (totalStudentPages > 1) {
+        const restPages = await Promise.all(
+          Array.from({ length: totalStudentPages - 1 }, (_, idx) =>
+            apiFetch<{ students: StudentProfile[] }>(
+              `/api/admin/students?limit=100&page=${idx + 2}`
+            )
+          )
+        );
+        for (const res of restPages) {
+          allStudents = allStudents.concat(res.students);
+        }
+      }
+
+      allStudents.sort((a, b) => a.full_name.localeCompare(b.full_name, 'id'));
+      setStudents(allStudents);
       setPrograms(refRes.programs);
       setClasses(refRes.classes);
       setSettings(setRes.settings);
@@ -101,8 +146,66 @@ export function PointsPage({ onToast }: PointsPageProps) {
     else if (nextSource === 'discussion') setAmount(settings.points.discussion);
   };
 
+  const studentById = useMemo(() => {
+    const map = new Map<string, StudentProfile>();
+    for (const s of students) map.set(s.id, s);
+    return map;
+  }, [students]);
+
+  const filteredModalStudents = useMemo(() => {
+    const q = studentQuery.trim().toLowerCase();
+    return students.filter((s) => {
+      if (awardScopeFilter.startsWith('program:')) {
+        const programId = awardScopeFilter.slice('program:'.length);
+        if (s.study_program_id !== programId) return false;
+      } else if (awardScopeFilter.startsWith('class:')) {
+        const classId = awardScopeFilter.slice('class:'.length);
+        if (s.class_id !== classId) return false;
+      }
+
+      if (q) {
+        const matchName = s.full_name.toLowerCase().includes(q);
+        const matchNim = s.nim.toLowerCase().includes(q);
+        if (!matchName && !matchNim) return false;
+      }
+      return true;
+    });
+  }, [students, awardScopeFilter, studentQuery]);
+
+  const selectedStudentProfiles = useMemo(
+    () => selectedIds.map((id) => studentById.get(id)).filter((s): s is StudentProfile => Boolean(s)),
+    [selectedIds, studentById]
+  );
+
+  const toggleStudentSelection = (studentId: string) => {
+    if (targetType === 'single') {
+      setSelectedIds([studentId]);
+      return;
+    }
+    setSelectedIds((prev) =>
+      prev.includes(studentId) ? prev.filter((id) => id !== studentId) : [...prev, studentId]
+    );
+  };
+
+  const handleSelectAllFiltered = () => {
+    if (filteredModalStudents.length === 0) return;
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      for (const s of filteredModalStudents) next.add(s.id);
+      return Array.from(next);
+    });
+  };
+
+  const handleClearSelection = () => {
+    setSelectedIds([]);
+  };
+
   const handleAwardSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if ((targetType === 'single' || targetType === 'selected') && selectedIds.length === 0) {
+      onToast('error', 'Pilih minimal satu mahasiswa penerima poin.');
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await apiFetch<{ affectedCount: number }>('/api/admin/points/award', {
@@ -118,6 +221,9 @@ export function PointsPage({ onToast }: PointsPageProps) {
       onToast('success', `Poin berhasil diberikan kepada ${res.affectedCount} mahasiswa.`);
       setAwardOpen(false);
       setDescription('');
+      setSelectedIds([]);
+      setAwardScopeFilter('');
+      setStudentQuery('');
       await loadTransactions();
     } catch (err: any) {
       onToast('error', err.message);
@@ -157,8 +263,11 @@ export function PointsPage({ onToast }: PointsPageProps) {
         actions={
           <Button
             onClick={() => {
-              setTargetType('single');
-              setSelectedIds(students[0] ? [students[0].id] : []);
+              setTargetType('selected');
+              setSelectedIds([]);
+              setAwardScopeFilter('');
+              setStudentQuery('');
+              setDescription('');
               handleSourceChange('question');
               setAwardOpen(true);
             }}
@@ -302,77 +411,240 @@ export function PointsPage({ onToast }: PointsPageProps) {
       <Modal
         open={awardOpen}
         title="Berikan Poin Akademik"
+        subtitle="Filter kelas/prodi, cari mahasiswa, lalu pilih satu atau beberapa penerima poin."
         onClose={() => setAwardOpen(false)}
-        maxWidthClass="max-w-lg"
+        maxWidthClass="max-w-xl"
+        onSubmit={handleAwardSubmit}
+        footer={
+          <>
+            <Button type="button" variant="outline" onClick={() => setAwardOpen(false)}>
+              Batal
+            </Button>
+            <Button
+              type="submit"
+              disabled={
+                submitting ||
+                ((targetType === 'single' || targetType === 'selected') && selectedIds.length === 0)
+              }
+            >
+              {submitting
+                ? 'Memproses...'
+                : targetType === 'selected' && selectedIds.length > 0
+                  ? `Kirim Poin (${selectedIds.length})`
+                  : 'Kirim Poin'}
+            </Button>
+          </>
+        }
       >
-        <form onSubmit={handleAwardSubmit} className="space-y-4">
+        <div className="space-y-4">
           <div>
             <label className="block text-xs font-semibold text-[#4E5849] mb-1.5">
-              Target Penerima
+              Mode Penerima
             </label>
             <Select
               value={targetType}
               onChange={(e) => {
-                const tt = e.target.value as any;
+                const tt = e.target.value as 'single' | 'selected' | 'class' | 'study_program';
                 setTargetType(tt);
-                if (tt === 'single') setSelectedIds(students[0] ? [students[0].id] : []);
-                else if (tt === 'selected') setSelectedIds([]);
-                else if (tt === 'class') setSelectedIds(classes[0] ? [classes[0].id] : []);
-                else if (tt === 'study_program')
+                if (tt === 'single') {
+                  setSelectedIds((prev) =>
+                    prev[0] && studentById.has(prev[0])
+                      ? [prev[0]]
+                      : filteredModalStudents[0]
+                        ? [filteredModalStudents[0].id]
+                        : []
+                  );
+                } else if (tt === 'selected') {
+                  setSelectedIds((prev) => prev.filter((id) => studentById.has(id)));
+                } else if (tt === 'class') {
+                  setSelectedIds(classes[0] ? [classes[0].id] : []);
+                } else if (tt === 'study_program') {
                   setSelectedIds(programs[0] ? [programs[0].id] : []);
+                }
               }}
               className="w-full"
             >
+              <option value="selected">Beberapa Mahasiswa (Multi-Select)</option>
               <option value="single">Satu Mahasiswa</option>
-              <option value="selected">Beberapa Mahasiswa Terpilih</option>
               <option value="class">Seluruh Mahasiswa Dalam Satu Kelas</option>
               <option value="study_program">Seluruh Mahasiswa Dalam Satu Program Studi</option>
             </Select>
           </div>
 
-          {targetType === 'single' && (
-            <div>
-              <label className="block text-xs font-semibold text-[#4E5849] mb-1.5">
-                Pilih Mahasiswa
-              </label>
-              <Select
-                value={selectedIds[0] ?? ''}
-                onChange={(e) => setSelectedIds([e.target.value])}
-                className="w-full"
-              >
-                {students.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.nim} — {s.full_name} ({s.class_name})
-                  </option>
-                ))}
-              </Select>
-            </div>
-          )}
+          {(targetType === 'single' || targetType === 'selected') && (
+            <div className="space-y-3">
+              {/* Filter Kelas / Prodi + Pencarian Mahasiswa */}
+              <div className="grid grid-cols-1 tablet:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[#4E5849] mb-1.5">
+                    Filter Kelas / Prodi
+                  </label>
+                  <Select
+                    value={awardScopeFilter}
+                    onChange={(e) => setAwardScopeFilter(e.target.value)}
+                    className="w-full"
+                  >
+                    <option value="">Semua Kelas / Prodi</option>
+                    {programs.length > 0 && (
+                      <optgroup label="Program Studi">
+                        {programs.map((p) => (
+                          <option key={`program:${p.id}`} value={`program:${p.id}`}>
+                            {p.code && p.code.toLowerCase() !== p.name.toLowerCase()
+                              ? `${p.code} — ${p.name}`
+                              : p.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                    {classes.length > 0 && (
+                      <optgroup label="Kelas">
+                        {classes.map((c) => (
+                          <option key={`class:${c.id}`} value={`class:${c.id}`}>
+                            {c.name}
+                            {c.study_program_name &&
+                            !c.name.toLowerCase().includes(c.study_program_name.toLowerCase())
+                              ? ` (${c.study_program_name})`
+                              : ''}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                  </Select>
+                </div>
 
-          {targetType === 'selected' && (
-            <div>
-              <label className="block text-xs font-semibold text-[#4E5849] mb-1.5">
-                Pilih Mahasiswa ({selectedIds.length} dipilih)
-              </label>
-              <div className="max-h-36 overflow-y-auto border border-[#D5E4B6] rounded-[16px] p-3 space-y-2 bg-[#F0F8DF]/50">
-                {students.map((s) => {
-                  const checked = selectedIds.includes(s.id);
-                  return (
-                    <label key={s.id} className="flex items-center gap-2 text-xs cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() =>
-                          setSelectedIds((prev) =>
-                            checked ? prev.filter((id) => id !== s.id) : [...prev, s.id]
-                          )
-                        }
-                      />
-                      <span className="tabular-nums text-[#6F7B68]">{s.nim}</span>
-                      <span className="font-semibold text-[#20251D]">{s.full_name}</span>
-                    </label>
-                  );
-                })}
+                <div>
+                  <label className="block text-xs font-semibold text-[#4E5849] mb-1.5">
+                    Cari Mahasiswa
+                  </label>
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-[#6F7B68] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      autoFocus
+                      value={studentQuery}
+                      onChange={(e) => setStudentQuery(e.target.value)}
+                      placeholder="Cari nama atau NIM mahasiswa..."
+                      className="w-full pl-9 pr-9 py-2.5 text-sm bg-white border border-[#D5E4B6] rounded-[16px] text-[#20251D] placeholder:text-[#6F7B68] focus:outline-none focus:border-[#B5D45D] focus:ring-2 focus:ring-[#B5D45D]/25 transition-all duration-150"
+                    />
+                    {studentQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setStudentQuery('')}
+                        aria-label="Hapus pencarian"
+                        className="w-6 h-6 rounded-full flex items-center justify-center text-[#6F7B68] hover:text-[#20251D] hover:bg-[#F0F8DF] absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Selected Summary, Quick Actions & Chips */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[#4E5849] tabular-nums">
+                  {targetType === 'selected'
+                    ? `${selectedStudentProfiles.length} mahasiswa terpilih`
+                    : selectedStudentProfiles[0]
+                      ? `Terpilih: ${selectedStudentProfiles[0].full_name}`
+                      : 'Belum ada mahasiswa dipilih'}
+                  <span className="text-[#6F7B68] font-normal">
+                    {' '}
+                    · {filteredModalStudents.length} tampil
+                  </span>
+                </span>
+
+                {targetType === 'selected' && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleSelectAllFiltered}
+                      disabled={filteredModalStudents.length === 0}
+                      className="px-3 py-1.5 text-xs font-semibold rounded-full bg-[#DCECB8] text-[#20251D] hover:bg-[#B5D45D] transition-colors disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                    >
+                      {awardScopeFilter ? 'Pilih Semua di Kelas Ini' : 'Pilih Semua'}
+                    </button>
+                    {selectedIds.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleClearSelection}
+                        className="px-3 py-1.5 text-xs font-semibold rounded-full bg-white border border-[#D5E4B6] text-[#4E5849] hover:text-[#D13447] hover:border-[#D13447]/40 transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        Bersihkan Pilihan
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {targetType === 'selected' && selectedStudentProfiles.length > 0 && (
+                <div className="max-h-24 overflow-y-auto p-2.5 rounded-[16px] bg-[#F0F8DF]/70 border border-[#D5E4B6] flex flex-wrap gap-1.5">
+                  {selectedStudentProfiles.map((s) => (
+                    <span
+                      key={s.id}
+                      className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-full bg-white border border-[#B5D45D] text-xs text-[#20251D]"
+                    >
+                      <span className="font-semibold max-w-[140px] truncate">{s.full_name}</span>
+                      <span className="text-[11px] text-[#6F7B68] tabular-nums">{s.nim}</span>
+                      <button
+                        type="button"
+                        onClick={() => toggleStudentSelection(s.id)}
+                        aria-label={`Hapus ${s.full_name}`}
+                        className="w-4 h-4 rounded-full flex items-center justify-center text-[#6F7B68] hover:text-[#D13447] hover:bg-[#D13447]/10 transition-colors cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {/* Scrollable Interactive Student List */}
+              <div className="max-h-52 overflow-y-auto border border-[#D5E4B6] rounded-[16px] divide-y divide-[#D5E4B6]/60 bg-white">
+                {filteredModalStudents.length === 0 ? (
+                  <div className="px-4 py-6 text-center text-xs text-[#6F7B68]">
+                    Tidak ada mahasiswa yang cocok dengan filter atau kata kunci tersebut.
+                  </div>
+                ) : (
+                  filteredModalStudents.map((s) => {
+                    const checked = selectedIds.includes(s.id);
+                    return (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => toggleStudentSelection(s.id)}
+                        className={`w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
+                          checked ? 'bg-[#F0F8DF]' : 'hover:bg-[#F0F8DF]/50'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span
+                            className={`w-5 h-5 border flex items-center justify-center shrink-0 transition-colors ${
+                              targetType === 'single' ? 'rounded-full' : 'rounded-md'
+                            } ${
+                              checked
+                                ? 'bg-[#B5D45D] border-[#84B327] text-[#171A17]'
+                                : 'bg-white border-[#D5E4B6] text-transparent'
+                            }`}
+                          >
+                            <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                          </span>
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-[#20251D] truncate">
+                              {s.full_name}
+                            </div>
+                            <div className="text-[11px] text-[#6F7B68] tabular-nums truncate">
+                              {s.nim} · {s.class_name ?? s.study_program_name ?? '-'}
+                            </div>
+                          </div>
+                        </div>
+                        <span className="text-[11px] font-semibold text-[#3E7B27] tabular-nums shrink-0">
+                          {s.total_points} poin
+                        </span>
+                      </button>
+                    );
+                  })
+                )}
               </div>
             </div>
           )}
@@ -388,6 +660,7 @@ export function PointsPage({ onToast }: PointsPageProps) {
                 {classes.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
+                    {c.study_program_name ? ` (${c.study_program_name})` : ''}
                   </option>
                 ))}
               </Select>
@@ -413,7 +686,7 @@ export function PointsPage({ onToast }: PointsPageProps) {
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 tablet:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-[#4E5849] mb-1.5">
                 Sumber Poin
@@ -453,16 +726,7 @@ export function PointsPage({ onToast }: PointsPageProps) {
               placeholder="Contoh: Aktif bertanya pada sesi Struktur Data"
             />
           </div>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="outline" onClick={() => setAwardOpen(false)}>
-              Batal
-            </Button>
-            <Button type="submit" disabled={submitting}>
-              {submitting ? 'Memproses...' : 'Kirim Poin'}
-            </Button>
-          </div>
-        </form>
+        </div>
       </Modal>
 
       {/* Adjust/Reversal Modal */}
@@ -477,8 +741,19 @@ export function PointsPage({ onToast }: PointsPageProps) {
             : ''
         }
         onClose={() => setAdjustTarget(null)}
+        onSubmit={handleAdjustSubmit}
+        footer={
+          <>
+            <Button type="button" variant="outline" onClick={() => setAdjustTarget(null)}>
+              Batal
+            </Button>
+            <Button type="submit" variant="danger" disabled={submitting}>
+              {submitting ? 'Memproses...' : 'Catat Penyesuaian'}
+            </Button>
+          </>
+        }
       >
-        <form onSubmit={handleAdjustSubmit} className="space-y-4">
+        <div className="space-y-4">
           <p className="text-xs text-[#4E5849] leading-relaxed">
             Riwayat asli tetap tersimpan untuk kebutuhan audit. Sistem akan membuat transaksi
             penyesuaian baru sebesar{' '}
@@ -494,20 +769,13 @@ export function PointsPage({ onToast }: PointsPageProps) {
             <Input
               type="text"
               required
+              autoFocus
               value={adjustReason}
               onChange={(e) => setAdjustReason(e.target.value)}
               placeholder="Contoh: Salah input mahasiswa penerima"
             />
           </div>
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setAdjustTarget(null)}>
-              Batal
-            </Button>
-            <Button type="submit" variant="danger" disabled={submitting}>
-              {submitting ? 'Memproses...' : 'Catat Penyesuaian'}
-            </Button>
-          </div>
-        </form>
+        </div>
       </Modal>
     </div>
   );

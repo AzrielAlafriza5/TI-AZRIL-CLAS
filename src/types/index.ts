@@ -124,7 +124,37 @@ export interface AttendanceRecord {
   attendance_date: string;
   meeting_number: number;
   status: AttendanceStatus;
-  source: 'manual' | 'excel';
+  source: 'manual' | 'excel' | 'luring';
+  created_at: string;
+}
+
+export type OfflineSessionRuntimeStatus = 'open' | 'upcoming' | 'ended' | 'closed';
+
+export interface OfflineAttendanceSession {
+  id: string;
+  title: string;
+  location: string;
+  notes: string;
+  attendance_date: string;
+  meeting_number: number;
+  start_at: string;
+  end_at: string;
+  target_all_classes: boolean;
+  is_active: boolean;
+  runtime_status: OfflineSessionRuntimeStatus;
+  targets?: Array<{
+    class_id: string;
+    class_name?: string;
+    study_program_id: string;
+    study_program_name?: string;
+  }>;
+  checked_in_count?: number;
+  luring_count?: number;
+  target_student_count?: number;
+  has_checked_in?: boolean;
+  attendance_status?: AttendanceStatus | null;
+  attendance_source?: 'manual' | 'excel' | 'luring' | null;
+  checked_in_at?: string | null;
   created_at: string;
 }
 

@@ -9,6 +9,8 @@ import {
   ArrowRight,
   ExternalLink,
   Flame,
+  MapPin,
+  CheckCircle2,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api.ts';
 import { StreakFlame } from '../components/ui/BrandLogo.tsx';
@@ -24,18 +26,44 @@ import type { NavRoute } from '../components/layout/AppShell.tsx';
 
 interface StudentDashboardProps {
   onNavigate: (route: NavRoute) => void;
+  onToast?: (type: 'success' | 'error', text: string) => void;
 }
 
-export function StudentDashboard({ onNavigate }: StudentDashboardProps) {
+export function StudentDashboard({ onNavigate, onToast }: StudentDashboardProps) {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [checkingInId, setCheckingInId] = useState<string | null>(null);
+
+  const loadDashboard = async () => {
+    try {
+      const res = await apiFetch('/api/student/dashboard');
+      setData(res);
+    } catch {
+      // ignore
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    apiFetch('/api/student/dashboard')
-      .then((res) => setData(res))
-      .catch(() => {})
-      .finally(() => setLoading(false));
+    loadDashboard();
   }, []);
+
+  const handleOfflineCheckIn = async (sessionId: string) => {
+    setCheckingInId(sessionId);
+    try {
+      const res = await apiFetch<{ message: string }>(
+        `/api/student/attendance/offline/${sessionId}/checkin`,
+        { method: 'POST' }
+      );
+      onToast?.('success', res.message);
+      await loadDashboard();
+    } catch (err: any) {
+      onToast?.('error', err.message);
+    } finally {
+      setCheckingInId(null);
+    }
+  };
 
   if (loading || !data) {
     return (
@@ -88,6 +116,72 @@ export function StudentDashboard({ onNavigate }: StudentDashboardProps) {
           </span>
         </div>
       </div>
+
+      {/* Live Offline Attendance Banner */}
+      {Array.isArray(data.activeOfflineSessions) && data.activeOfflineSessions.length > 0 && (
+        <div className="space-y-2.5">
+          {data.activeOfflineSessions.map((sess: any) => (
+            <Card
+              key={sess.id}
+              variant="soft"
+              className="p-4 tablet:p-5 flex flex-col tablet:flex-row tablet:items-center justify-between gap-3 border-[#B5D45D]"
+            >
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-2xl bg-[#171A17] text-[#B5D45D] flex items-center justify-center shrink-0">
+                  <MapPin className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[11px] font-bold text-[#3E7B27] uppercase tracking-wide">
+                    Absensi Luring Sedang Dibuka
+                  </div>
+                  <div className="font-display text-sm tablet:text-base font-bold text-[#20251D] truncate">
+                    {sess.title}
+                  </div>
+                  <div className="text-xs text-[#4E5849] tabular-nums mt-0.5">
+                    Pertemuan {sess.meeting_number} · {String(sess.start_at).slice(11, 16)}–
+                    {String(sess.end_at).slice(11, 16)} WIB
+                    {sess.location ? ` · ${sess.location}` : ''}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {sess.has_checked_in ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onNavigate('attendance')}
+                    className="w-full tablet:w-auto"
+                  >
+                    <CheckCircle2 className="w-4 h-4 text-[#3E7B27]" />
+                    <span>Hadir Tercatat</span>
+                  </Button>
+                ) : (
+                  <>
+                    <Button
+                      size="sm"
+                      disabled={checkingInId === sess.id}
+                      onClick={() => handleOfflineCheckIn(sess.id)}
+                      className="flex-1 tablet:flex-none"
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>{checkingInId === sess.id ? 'Mencatat...' : 'Hadir Sekarang'}</span>
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => onNavigate('attendance')}
+                      className="shrink-0"
+                    >
+                      Detail
+                    </Button>
+                  </>
+                )}
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
 
       {/* Hero Dark Cards: XP/EXP & Daily Login Streak */}
       <div className="grid grid-cols-1 desktop:grid-cols-12 gap-5 items-stretch">

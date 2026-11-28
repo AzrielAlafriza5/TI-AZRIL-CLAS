@@ -29,6 +29,7 @@ import {
   CalendarCheck,
   FileSpreadsheet,
   Activity,
+  Download,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api.ts';
 import { DESIGN_TOKENS } from '../lib/designTokens.ts';
@@ -42,6 +43,7 @@ import {
 import { KpiGridSkeleton, HeroSkeleton } from '../components/ui/Skeleton.tsx';
 import { ConfirmDialog, Modal } from '../components/ui/Modal.tsx';
 import { StudentExcelImportPanel } from '../components/admin/StudentExcelImportPanel.tsx';
+import { DataExportModal } from '../components/admin/DataExportModal.tsx';
 import type { NavRoute } from '../components/layout/AppShell.tsx';
 
 interface AdminDashboardProps {
@@ -66,6 +68,7 @@ export function AdminDashboard({ onNavigate, onSelectStudent, onToast }: AdminDa
   const [autoGradeTarget, setAutoGradeTarget] = useState<any | null>(null);
   const [autoGrading, setAutoGrading] = useState(false);
   const [studentImportOpen, setStudentImportOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
 
   const loadSideLists = () => {
     apiFetch<{ logs: any[] }>('/api/admin/audit-logs?limit=6')
@@ -144,7 +147,8 @@ export function AdminDashboard({ onNavigate, onSelectStudent, onToast }: AdminDa
   }> = [
     { key: 'students', label: 'Tambah Mahasiswa', sublabel: 'Kelola data & akun', onClick: () => onNavigate('students'), icon: UserPlus },
     { key: 'student-excel', label: 'Impor Mahasiswa', sublabel: 'Excel Prodi HES + Warna', onClick: () => setStudentImportOpen(true), icon: FileSpreadsheet },
-    { key: 'attendance', label: 'Input Absensi', sublabel: 'Catat kehadiran kelas', onClick: () => onNavigate('attendance'), icon: CalendarCheck },
+    { key: 'export-data', label: 'Ekspor Semua Data', sublabel: 'Absensi, tugas & lainnya', onClick: () => setExportOpen(true), icon: Download },
+    { key: 'attendance', label: 'Input Absensi', sublabel: 'Jadwal luring & manual', onClick: () => onNavigate('attendance'), icon: CalendarCheck },
     { key: 'assignments', label: 'Kelola Tugas', sublabel: 'Buat & nilai tugas', onClick: () => onNavigate('assignments'), icon: ClipboardList },
     { key: 'points', label: 'Berikan Poin', sublabel: 'Reward & penyesuaian', onClick: () => onNavigate('points'), icon: Coins },
   ];
@@ -259,6 +263,14 @@ export function AdminDashboard({ onNavigate, onSelectStudent, onToast }: AdminDa
                     <FileSpreadsheet className="w-4 h-4" />
                     <span>Impor Data Mahasiswa (Excel)</span>
                   </Button>
+                  <Button
+                    variant="outline"
+                    onClick={() => setExportOpen(true)}
+                    className="!bg-[#232822] !border-[#232822] !text-white hover:!border-[#B5D45D]/50"
+                  >
+                    <Download className="w-4 h-4 text-[#B5D45D]" />
+                    <span>Ekspor Data</span>
+                  </Button>
                 </div>
               </div>
 
@@ -323,7 +335,7 @@ export function AdminDashboard({ onNavigate, onSelectStudent, onToast }: AdminDa
                 Aksi Cepat Administrator
               </h2>
             </div>
-            <div className="grid grid-cols-2 tablet:grid-cols-3 desktop:grid-cols-5 gap-3">
+            <div className="grid grid-cols-2 tablet:grid-cols-3 desktop:grid-cols-6 gap-3">
               {quickActions.map((act) => {
                 const Icon = act.icon;
                 return (
@@ -750,6 +762,16 @@ export function AdminDashboard({ onNavigate, onSelectStudent, onToast }: AdminDa
           onClose={() => setStudentImportOpen(false)}
         />
       </Modal>
+
+      <DataExportModal
+        open={exportOpen}
+        onClose={() => setExportOpen(false)}
+        programs={programs}
+        classes={classes}
+        initialStudyProgramId={studyProgramId}
+        initialClassId={classId}
+        onToast={onToast}
+      />
     </div>
   );
 }

@@ -7,6 +7,7 @@ import {
   type AuthedRequest,
   createNotification,
   getJakartaDateString,
+  getJakartaDateTimeString,
   getSystemSettings,
   logAudit,
   recalculateStudentTotals,
@@ -19,6 +20,15 @@ import {
   parseStudentExcelBuffer,
   resolveHesTargetAssignment,
 } from './excel-student-import.ts';
+import {
+  EXPORT_DATASET_KEYS,
+  type ExportDatasetKey,
+  buildExportExcelBuffer,
+  buildExportFileBaseName,
+  getExportDatasetCounts,
+  normalizeExportFilters,
+  queryExportDatasets,
+} from './export-data.ts';
 import type { AttendanceStatus, StudentStatus } from '../src/types/index.ts';
 
 export const adminRouter = Router();
@@ -1191,6 +1201,432 @@ adminRouter.post('/attendance/manual', (req: AuthedRequest, res) => {
   res.json({ ok: true, savedCount });
 });
 
+function computeOfflineRuntimeStatus(
+  session: { is_active: number | boolean; start_at: string; end_at: string },
+  nowJakarta: string
+): 'open' | 'upcoming' | 'ended' | 'closed' {
+  if (!session.is_active) return 'closed';
+  if (nowJakarta < session.start_at) return 'upcoming';
+  if (nowJakarta > session.end_at) return 'ended';
+  return 'open';
+}
+
+adminRouter.get('/attendance/offline', (_req, res) => {
+  const nowJakarta = getJakartaDateTimeString();
+  const sessions = db
+    .prepare(`
+      SELECT * FROM offline_attendance_sessions
+      ORDER BY attendance_date DESC, start_at DESC, created_at DESC
+    `)
+    .all() as Array<Record<string, any>>;
+
+  const targetsStmt = db.prepare(`
+    SELECT t.class_id, c.name AS class_name, t.study_program_id, sp.name AS study_program_name
+    FROM offline_attendance_targets t
+    JOIN classes c ON c.id = t.class_id
+    JOIN study_programs sp ON sp.id = t.study_program_id
+    WHERE t.session_id = ?
+    ORDER BY sp.name ASC, c.name ASC
+  `);
+
+  const totalActiveStudentsCount = Number(
+    (
+      db
+        .prepare(`SELECT COUNT(*) AS c FROM students WHERE status IN ('netral', 'hijau')`)
+        .get() as { c: number }
+    ).c
+  );
+
+  const enriched = sessions.map((s) => {
+    const targetAll = Boolean(s.target_all_classes);
+    const targets = targetAll
+      ? []
+      : (targetsStmt.all(s.id) as Array<{
+          class_id: string;
+          class_name: string;
+          study_program_id: string;
+          study_program_name: string;
+        }>);
+
+    let checkedInCount = 0;
+    let luringCount = 0;
+    let targetStudentCount = totalActiveStudentsCount;
+
+    if (targetAll) {
+      const stats = db
+        .prepare(`
+          SELECT
+            COUNT(CASE WHEN status = 'hadir' THEN 1 END) AS hadir_count,
+            COUNT(CASE WHEN status = 'hadir' AND source = 'luring' THEN 1 END) AS luring_count
+          FROM attendance
+          WHERE attendance_date = ? AND meeting_number = ?
+        `)
+        .get(s.attendance_date, s.meeting_number) as {
+        hadir_count: number;
+        luring_count: number;
+      };
+      checkedInCount = Number(stats?.hadir_count ?? 0);
+      luringCount = Number(stats?.luring_count ?? 0);
+    } else if (targets.length > 0) {
+      const classIds = targets.map((t) => t.class_id);
+      const placeholders = classIds.map(() => '?').join(',');
+      const stats = db
+        .prepare(`
+          SELECT
+            COUNT(CASE WHEN status = 'hadir' THEN 1 END) AS hadir_count,
+            COUNT(CASE WHEN status = 'hadir' AND source = 'luring' THEN 1 END) AS luring_count
+          FROM attendance
+          WHERE attendance_date = ? AND meeting_number = ? AND class_id IN (${placeholders})
+        `)
+        .get(s.attendance_date, s.meeting_number, ...classIds) as {
+        hadir_count: number;
+        luring_count: number;
+      };
+      checkedInCount = Number(stats?.hadir_count ?? 0);
+      luringCount = Number(stats?.luring_count ?? 0);
+
+      const stuCountRow = db
+        .prepare(
+          `SELECT COUNT(*) AS c FROM students WHERE class_id IN (${placeholders}) AND status IN ('netral', 'hijau')`
+        )
+        .get(...classIds) as { c: number };
+      targetStudentCount = Number(stuCountRow?.c ?? 0);
+    } else {
+      targetStudentCount = 0;
+    }
+
+    return {
+      ...s,
+      target_all_classes: targetAll,
+      is_active: Boolean(s.is_active),
+      runtime_status: computeOfflineRuntimeStatus(
+        { is_active: s.is_active, start_at: s.start_at, end_at: s.end_at },
+        nowJakarta
+      ),
+      targets,
+      checked_in_count: checkedInCount,
+      luring_count: luringCount,
+      target_student_count: targetStudentCount,
+    };
+  });
+
+  res.json({ sessions: enriched, nowJakarta });
+});
+
+adminRouter.post('/attendance/offline', (req: AuthedRequest, res) => {
+  const title = String(req.body?.title ?? '').trim();
+  const location = String(req.body?.location ?? '').trim();
+  const notes = String(req.body?.notes ?? '').trim();
+  const attendanceDate = String(req.body?.attendance_date ?? '').trim();
+  const meetingNumber = Math.max(1, Math.round(Number(req.body?.meeting_number ?? 1)));
+  const startTime = String(req.body?.start_time ?? '').trim();
+  const endTime = String(req.body?.end_time ?? '').trim();
+  const targetAllClasses = req.body?.target_all_classes !== false;
+  const classIds: string[] = Array.isArray(req.body?.class_ids)
+    ? Array.from(new Set(req.body.class_ids.map(String).filter(Boolean)))
+    : [];
+
+  if (!title) {
+    res.status(400).json({ error: 'Judul sesi absensi luring wajib diisi.' });
+    return;
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(attendanceDate)) {
+    res.status(400).json({ error: 'Format tanggal tidak valid (gunakan YYYY-MM-DD).' });
+    return;
+  }
+  if (!/^\d{2}:\d{2}$/.test(startTime) || !/^\d{2}:\d{2}$/.test(endTime)) {
+    res.status(400).json({ error: 'Format jam mulai dan selesai tidak valid (HH:MM).' });
+    return;
+  }
+  if (endTime <= startTime) {
+    res.status(400).json({ error: 'Jam selesai harus lebih besar dari jam mulai.' });
+    return;
+  }
+
+  let targetClasses: Array<{ id: string; study_program_id: string }> = [];
+  if (!targetAllClasses) {
+    if (classIds.length === 0) {
+      res.status(400).json({ error: 'Pilih minimal satu kelas target atau aktifkan Semua Kelas.' });
+      return;
+    }
+    const placeholders = classIds.map(() => '?').join(',');
+    targetClasses = db
+      .prepare(`SELECT id, study_program_id FROM classes WHERE id IN (${placeholders})`)
+      .all(...classIds) as Array<{ id: string; study_program_id: string }>;
+    if (targetClasses.length === 0) {
+      res.status(400).json({ error: 'Kelas target tidak ditemukan.' });
+      return;
+    }
+  }
+
+  const startAt = `${attendanceDate}T${startTime}`;
+  const endAt = `${attendanceDate}T${endTime}`;
+  const sessionId = crypto.randomUUID();
+
+  withTransaction(() => {
+    db.prepare(`
+      INSERT INTO offline_attendance_sessions (
+        id, title, location, notes, attendance_date, meeting_number,
+        start_at, end_at, target_all_classes, is_active, created_by
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+    `).run(
+      sessionId,
+      title,
+      location,
+      notes,
+      attendanceDate,
+      meetingNumber,
+      startAt,
+      endAt,
+      targetAllClasses ? 1 : 0,
+      req.auth!.profileId
+    );
+
+    if (!targetAllClasses) {
+      const insertTarget = db.prepare(`
+        INSERT INTO offline_attendance_targets (id, session_id, study_program_id, class_id)
+        VALUES (?, ?, ?, ?)
+      `);
+      for (const tc of targetClasses) {
+        insertTarget.run(crypto.randomUUID(), sessionId, tc.study_program_id, tc.id);
+      }
+    }
+
+    // Notify target active/lulus students
+    let targetProfiles: Array<{ profile_id: string }> = [];
+    if (targetAllClasses) {
+      targetProfiles = db
+        .prepare(`SELECT profile_id FROM students WHERE status IN ('netral', 'hijau')`)
+        .all() as Array<{ profile_id: string }>;
+    } else {
+      const ids = targetClasses.map((c) => c.id);
+      const placeholders = ids.map(() => '?').join(',');
+      targetProfiles = db
+        .prepare(
+          `SELECT profile_id FROM students WHERE class_id IN (${placeholders}) AND status IN ('netral', 'hijau')`
+        )
+        .all(...ids) as Array<{ profile_id: string }>;
+    }
+
+    for (const p of targetProfiles) {
+      createNotification(
+        p.profile_id,
+        'Absensi Luring Dijadwalkan',
+        `${title} (Pertemuan ${meetingNumber}, ${attendanceDate} pukul ${startTime}–${endTime} WIB). Buka menu Absensi dan tekan Hadir.`,
+        'attendance'
+      );
+    }
+
+    logAudit(req.auth!.profileId, 'CREATE_OFFLINE_ATTENDANCE', 'offline_attendance_sessions', sessionId, {
+      title,
+      attendanceDate,
+      meetingNumber,
+      startAt,
+      endAt,
+      targetAllClasses,
+      classCount: targetAllClasses ? 'ALL' : targetClasses.length,
+    });
+  });
+
+  res.status(201).json({ ok: true, id: sessionId });
+});
+
+adminRouter.patch('/attendance/offline/:id', (req: AuthedRequest, res) => {
+  const sessionId = String(req.params.id ?? '').trim();
+  const existing = db
+    .prepare(`SELECT * FROM offline_attendance_sessions WHERE id = ?`)
+    .get(sessionId) as Record<string, any> | undefined;
+  if (!existing) {
+    res.status(404).json({ error: 'Sesi absensi luring tidak ditemukan.' });
+    return;
+  }
+
+  // Allow quick toggle of is_active without requiring full form fields
+  if (
+    typeof req.body?.is_active === 'boolean' &&
+    req.body?.title === undefined &&
+    req.body?.attendance_date === undefined
+  ) {
+    const nextActive = req.body.is_active ? 1 : 0;
+    db.prepare(
+      `UPDATE offline_attendance_sessions SET is_active = ?, updated_at = datetime('now') WHERE id = ?`
+    ).run(nextActive, sessionId);
+    logAudit(
+      req.auth!.profileId,
+      nextActive ? 'REOPEN_OFFLINE_ATTENDANCE' : 'CLOSE_OFFLINE_ATTENDANCE',
+      'offline_attendance_sessions',
+      sessionId,
+      { is_active: Boolean(nextActive) }
+    );
+    res.json({ ok: true, is_active: Boolean(nextActive) });
+    return;
+  }
+
+  const title = String(req.body?.title ?? existing.title).trim();
+  const location = String(req.body?.location ?? existing.location).trim();
+  const notes = String(req.body?.notes ?? existing.notes).trim();
+  const attendanceDate = String(req.body?.attendance_date ?? existing.attendance_date).trim();
+  const meetingNumber = Math.max(
+    1,
+    Math.round(Number(req.body?.meeting_number ?? existing.meeting_number))
+  );
+  const startTime = String(req.body?.start_time ?? String(existing.start_at).slice(11, 16)).trim();
+  const endTime = String(req.body?.end_time ?? String(existing.end_at).slice(11, 16)).trim();
+  const targetAllClasses =
+    req.body?.target_all_classes === undefined
+      ? Boolean(existing.target_all_classes)
+      : Boolean(req.body.target_all_classes);
+  const classIds: string[] = Array.isArray(req.body?.class_ids)
+    ? Array.from(new Set(req.body.class_ids.map(String).filter(Boolean)))
+    : [];
+
+  if (!title) {
+    res.status(400).json({ error: 'Judul sesi absensi luring wajib diisi.' });
+    return;
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(attendanceDate)) {
+    res.status(400).json({ error: 'Format tanggal tidak valid.' });
+    return;
+  }
+  if (!/^\d{2}:\d{2}$/.test(startTime) || !/^\d{2}:\d{2}$/.test(endTime) || endTime <= startTime) {
+    res.status(400).json({ error: 'Jam selesai harus lebih besar dari jam mulai.' });
+    return;
+  }
+
+  let targetClasses: Array<{ id: string; study_program_id: string }> = [];
+  if (!targetAllClasses) {
+    if (classIds.length === 0) {
+      res.status(400).json({ error: 'Pilih minimal satu kelas target.' });
+      return;
+    }
+    const placeholders = classIds.map(() => '?').join(',');
+    targetClasses = db
+      .prepare(`SELECT id, study_program_id FROM classes WHERE id IN (${placeholders})`)
+      .all(...classIds) as Array<{ id: string; study_program_id: string }>;
+    if (targetClasses.length === 0) {
+      res.status(400).json({ error: 'Kelas target tidak ditemukan.' });
+      return;
+    }
+  }
+
+  const startAt = `${attendanceDate}T${startTime}`;
+  const endAt = `${attendanceDate}T${endTime}`;
+
+  withTransaction(() => {
+    db.prepare(`
+      UPDATE offline_attendance_sessions
+      SET title = ?, location = ?, notes = ?, attendance_date = ?, meeting_number = ?,
+          start_at = ?, end_at = ?, target_all_classes = ?, updated_at = datetime('now')
+      WHERE id = ?
+    `).run(
+      title,
+      location,
+      notes,
+      attendanceDate,
+      meetingNumber,
+      startAt,
+      endAt,
+      targetAllClasses ? 1 : 0,
+      sessionId
+    );
+
+    db.prepare(`DELETE FROM offline_attendance_targets WHERE session_id = ?`).run(sessionId);
+    if (!targetAllClasses) {
+      const insertTarget = db.prepare(`
+        INSERT INTO offline_attendance_targets (id, session_id, study_program_id, class_id)
+        VALUES (?, ?, ?, ?)
+      `);
+      for (const tc of targetClasses) {
+        insertTarget.run(crypto.randomUUID(), sessionId, tc.study_program_id, tc.id);
+      }
+    }
+
+    logAudit(req.auth!.profileId, 'UPDATE_OFFLINE_ATTENDANCE', 'offline_attendance_sessions', sessionId, {
+      title,
+      attendanceDate,
+      meetingNumber,
+      startAt,
+      endAt,
+      targetAllClasses,
+    });
+  });
+
+  res.json({ ok: true });
+});
+
+adminRouter.delete('/attendance/offline/:id', (req: AuthedRequest, res) => {
+  const sessionId = String(req.params.id ?? '').trim();
+  const existing = db
+    .prepare(`SELECT id, title FROM offline_attendance_sessions WHERE id = ?`)
+    .get(sessionId) as { id: string; title: string } | undefined;
+  if (!existing) {
+    res.status(404).json({ error: 'Sesi absensi luring tidak ditemukan.' });
+    return;
+  }
+
+  withTransaction(() => {
+    db.prepare(`UPDATE attendance SET session_id = NULL WHERE session_id = ?`).run(sessionId);
+    db.prepare(`DELETE FROM offline_attendance_sessions WHERE id = ?`).run(sessionId);
+    logAudit(req.auth!.profileId, 'DELETE_OFFLINE_ATTENDANCE', 'offline_attendance_sessions', sessionId, {
+      title: existing.title,
+    });
+  });
+
+  res.json({ ok: true });
+});
+
+adminRouter.get('/attendance/offline/:id/attendees', (req, res) => {
+  const sessionId = String(req.params.id ?? '').trim();
+  const session = db
+    .prepare(`SELECT * FROM offline_attendance_sessions WHERE id = ?`)
+    .get(sessionId) as Record<string, any> | undefined;
+  if (!session) {
+    res.status(404).json({ error: 'Sesi absensi luring tidak ditemukan.' });
+    return;
+  }
+
+  let rows: Array<Record<string, any>> = [];
+  if (session.target_all_classes) {
+    rows = db
+      .prepare(`
+        SELECT a.id, a.student_id, a.status, a.source, a.created_at, a.updated_at,
+               s.nim, s.full_name, c.name AS class_name, sp.name AS study_program_name
+        FROM attendance a
+        JOIN students s ON s.id = a.student_id
+        JOIN classes c ON c.id = a.class_id
+        JOIN study_programs sp ON sp.id = s.study_program_id
+        WHERE a.attendance_date = ? AND a.meeting_number = ?
+        ORDER BY a.updated_at DESC, s.nim ASC
+      `)
+      .all(session.attendance_date, session.meeting_number) as Array<Record<string, any>>;
+  } else {
+    const targets = db
+      .prepare(`SELECT class_id FROM offline_attendance_targets WHERE session_id = ?`)
+      .all(sessionId) as Array<{ class_id: string }>;
+    if (targets.length > 0) {
+      const classIds = targets.map((t) => t.class_id);
+      const placeholders = classIds.map(() => '?').join(',');
+      rows = db
+        .prepare(`
+          SELECT a.id, a.student_id, a.status, a.source, a.created_at, a.updated_at,
+                 s.nim, s.full_name, c.name AS class_name, sp.name AS study_program_name
+          FROM attendance a
+          JOIN students s ON s.id = a.student_id
+          JOIN classes c ON c.id = a.class_id
+          JOIN study_programs sp ON sp.id = s.study_program_id
+          WHERE a.attendance_date = ? AND a.meeting_number = ? AND a.class_id IN (${placeholders})
+          ORDER BY a.updated_at DESC, s.nim ASC
+        `)
+        .all(session.attendance_date, session.meeting_number, ...classIds) as Array<
+        Record<string, any>
+      >;
+    }
+  }
+
+  res.json({ session, attendees: rows });
+});
+
 function normalizeAttendanceInput(raw: string): AttendanceStatus | null {
   const v = raw.trim().toLowerCase();
   if (['hadir', 'h', 'present', 'masuk'].includes(v)) return 'hadir';
@@ -2045,4 +2481,81 @@ adminRouter.post('/seed-template', (req: AuthedRequest, res) => {
   });
 
   res.json({ ok: true, message: 'Struktur program studi, kelas, mahasiswa awal, materi, dan tugas contoh berhasil dimuat.' });
+});
+
+// ---------------------------------------------------------------------------
+// ADMIN DATA EXPORT (EXCEL MULTI-SHEET & JSON BACKUP)
+// ---------------------------------------------------------------------------
+adminRouter.get('/export/summary', (req, res) => {
+  const filters = normalizeExportFilters(req.query as Record<string, any>);
+  const counts = getExportDatasetCounts(filters);
+  res.json({ counts, filters });
+});
+
+adminRouter.post('/export', async (req: AuthedRequest, res, next) => {
+  try {
+    const rawDatasets: string[] = Array.isArray(req.body?.datasets)
+      ? req.body.datasets.map((item: unknown) => String(item))
+      : [];
+    const allowedSet = new Set<string>(EXPORT_DATASET_KEYS);
+    const datasets: ExportDatasetKey[] = Array.from(
+      new Set<ExportDatasetKey>(
+        rawDatasets.filter((d: string): d is ExportDatasetKey => allowedSet.has(d))
+      )
+    );
+
+    if (datasets.length === 0) {
+      res.status(400).json({ error: 'Pilih minimal satu jenis data untuk diekspor.' });
+      return;
+    }
+
+    const format = String(req.body?.format ?? 'xlsx').toLowerCase() === 'json' ? 'json' : 'xlsx';
+    const filters = normalizeExportFilters(req.body ?? {});
+    const baseName = buildExportFileBaseName();
+
+    const actor = db
+      .prepare(`SELECT full_name FROM profiles WHERE id = ?`)
+      .get(req.auth!.profileId) as { full_name?: string } | undefined;
+    const exportedByName = actor?.full_name ?? 'Administrator';
+
+    if (format === 'json') {
+      const dataMap = queryExportDatasets(datasets, filters);
+      logAudit(req.auth!.profileId, 'EXPORT_ALL_DATA', 'export', 'json', {
+        datasets,
+        filters,
+        sheets: Object.keys(dataMap),
+      });
+      const payload = JSON.stringify(
+        {
+          application: 'IT AZRIL CLAS',
+          exportedAtWib: getJakartaDateTimeString(),
+          exportedBy: exportedByName,
+          filters,
+          datasets: dataMap,
+        },
+        null,
+        2
+      );
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${baseName}.json"`);
+      res.send(payload);
+      return;
+    }
+
+    const { buffer, dataMap } = await buildExportExcelBuffer(datasets, filters, exportedByName);
+    logAudit(req.auth!.profileId, 'EXPORT_ALL_DATA', 'export', 'xlsx', {
+      datasets,
+      filters,
+      sheets: Object.keys(dataMap),
+    });
+
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    );
+    res.setHeader('Content-Disposition', `attachment; filename="${baseName}.xlsx"`);
+    res.send(buffer);
+  } catch (err) {
+    next(err);
+  }
 });

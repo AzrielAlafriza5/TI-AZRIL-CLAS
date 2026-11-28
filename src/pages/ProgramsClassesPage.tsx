@@ -517,14 +517,31 @@ export function ProgramsClassesPage({
       <Modal
         open={progModal.open}
         title={progModal.editing ? 'Edit Program Studi' : 'Tambah Program Studi'}
+        subtitle="Atur kode, nama program studi, dan keterangan singkat."
         onClose={() => setProgModal({ open: false, editing: null })}
+        onSubmit={handleSaveProgram}
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setProgModal({ open: false, editing: null })}
+            >
+              Batal
+            </Button>
+            <Button type="submit" disabled={submitting}>
+              {submitting ? 'Menyimpan...' : 'Simpan'}
+            </Button>
+          </>
+        }
       >
-        <form onSubmit={handleSaveProgram} className="space-y-4">
+        <div className="space-y-4">
           <div>
             <label className="block text-xs font-semibold text-[#4E5849] mb-1.5">Kode Prodi</label>
             <Input
               type="text"
               required
+              autoFocus
               value={progForm.code}
               onChange={(e) => setProgForm({ ...progForm, code: e.target.value })}
               placeholder="Contoh: TI"
@@ -550,28 +567,32 @@ export function ProgramsClassesPage({
               onChange={(e) => setProgForm({ ...progForm, description: e.target.value })}
             />
           </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setProgModal({ open: false, editing: null })}
-            >
-              Batal
-            </Button>
-            <Button type="submit" disabled={submitting}>
-              {submitting ? 'Menyimpan...' : 'Simpan'}
-            </Button>
-          </div>
-        </form>
+        </div>
       </Modal>
 
       {/* Class Modal */}
       <Modal
         open={classModal.open}
         title={classModal.editing ? 'Edit Kelas' : 'Tambah Kelas Baru'}
+        subtitle="Tentukan program studi, nama kelas, dan tahun akademik aktif."
         onClose={() => setClassModal({ open: false, editing: null })}
+        onSubmit={handleSaveClass}
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setClassModal({ open: false, editing: null })}
+            >
+              Batal
+            </Button>
+            <Button type="submit" disabled={submitting}>
+              {submitting ? 'Menyimpan...' : 'Simpan'}
+            </Button>
+          </>
+        }
       >
-        <form onSubmit={handleSaveClass} className="space-y-4">
+        <div className="space-y-4">
           <div>
             <label className="block text-xs font-semibold text-[#4E5849] mb-1.5">Program Studi</label>
             <Select
@@ -593,6 +614,7 @@ export function ProgramsClassesPage({
             <Input
               type="text"
               required
+              autoFocus
               value={classForm.name}
               onChange={(e) => setClassForm({ ...classForm, name: e.target.value })}
               placeholder="Contoh: Teknik Informatika 2A"
@@ -610,19 +632,7 @@ export function ProgramsClassesPage({
               placeholder="2026/2027"
             />
           </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setClassModal({ open: false, editing: null })}
-            >
-              Batal
-            </Button>
-            <Button type="submit" disabled={submitting}>
-              {submitting ? 'Menyimpan...' : 'Simpan'}
-            </Button>
-          </div>
-        </form>
+        </div>
       </Modal>
 
       {/* Move Student Modal */}
@@ -633,14 +643,30 @@ export function ProgramsClassesPage({
           moveModal.student ? `${moveModal.student.full_name} (${moveModal.student.nim})` : ''
         }
         onClose={() => setMoveModal({ open: false, student: null })}
+        onSubmit={handleMoveStudent}
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setMoveModal({ open: false, student: null })}
+            >
+              Batal
+            </Button>
+            <Button type="submit" disabled={submitting}>
+              {submitting ? 'Memindahkan...' : 'Pindahkan'}
+            </Button>
+          </>
+        }
       >
-        <form onSubmit={handleMoveStudent} className="space-y-4">
+        <div className="space-y-4">
           <div>
             <label className="block text-xs font-semibold text-[#4E5849] mb-1.5">
               Pilih Kelas Tujuan
             </label>
             <Select
               required
+              autoFocus
               value={moveTargetClassId}
               onChange={(e) => setMoveTargetClassId(e.target.value)}
               className="w-full"
@@ -652,19 +678,7 @@ export function ProgramsClassesPage({
               ))}
             </Select>
           </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setMoveModal({ open: false, student: null })}
-            >
-              Batal
-            </Button>
-            <Button type="submit" disabled={submitting}>
-              {submitting ? 'Memindahkan...' : 'Pindahkan'}
-            </Button>
-          </div>
-        </form>
+        </div>
       </Modal>
 
       <ConfirmDialog

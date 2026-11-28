@@ -325,12 +325,12 @@ export function AppShell({
 
       {/* Mobile & Tablet Full Menu Slide-Over Drawer (<840px) */}
       {drawerOpen && (
-        <div className="fixed inset-0 z-50 desktop:hidden flex">
+        <div className="fixed inset-0 z-[70] desktop:hidden flex">
           <div
             className="fixed inset-0 bg-[#101210]/50 backdrop-blur-[2px]"
             onClick={() => setDrawerOpen(false)}
           />
-          <aside className="relative w-[264px] max-w-[85vw] h-full z-50 animate-page-enter">
+          <aside className="relative w-[264px] max-w-[85vw] h-full z-[70] animate-page-enter">
             {renderFullDarkSidebar(true)}
           </aside>
         </div>
@@ -447,7 +447,7 @@ export function AppShell({
       </nav>
 
       {/* Toast Notifications */}
-      <div className="fixed bottom-24 tablet:bottom-5 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 tablet:px-0">
+      <div className="fixed bottom-24 tablet:bottom-5 right-4 z-[95] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 tablet:px-0">
         {toasts.map((t) => (
           <div
             key={t.id}

@@ -190,11 +190,23 @@ export function StudentStatusPage({ onToast }: StudentStatusPageProps) {
         title="Perbarui Status Mahasiswa"
         subtitle={editTarget ? `${editTarget.full_name} (NIM ${editTarget.nim})` : ''}
         onClose={() => setEditTarget(null)}
+        onSubmit={handleSave}
+        footer={
+          <>
+            <Button type="button" variant="outline" onClick={() => setEditTarget(null)}>
+              Batal
+            </Button>
+            <Button type="submit" disabled={saving}>
+              {saving ? 'Menyimpan...' : 'Simpan'}
+            </Button>
+          </>
+        }
       >
-        <form onSubmit={handleSave} className="space-y-4">
+        <div className="space-y-4">
           <div>
             <label className="block text-xs font-semibold text-[#4E5849] mb-1.5">Status Baru</label>
             <Select
+              autoFocus
               value={newStatus}
               onChange={(e) => setNewStatus(e.target.value as StudentStatus)}
               className="w-full"
@@ -215,15 +227,7 @@ export function StudentStatusPage({ onToast }: StudentStatusPageProps) {
               placeholder="Contoh: Memenuhi seluruh syarat kelulusan proyek akhir."
             />
           </div>
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setEditTarget(null)}>
-              Batal
-            </Button>
-            <Button type="submit" disabled={saving}>
-              {saving ? 'Menyimpan...' : 'Simpan'}
-            </Button>
-          </div>
-        </form>
+        </div>
       </Modal>
     </div>
   );

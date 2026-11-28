@@ -178,7 +178,7 @@ export default function App() {
                 onToast={addToast}
               />
             ) : (
-              <StudentDashboard onNavigate={setActiveRoute} />
+              <StudentDashboard onNavigate={setActiveRoute} onToast={addToast} />
             ))}
 
           {(activeRoute === 'programs' || activeRoute === 'classes') && user.role === 'admin' && (
@@ -241,6 +241,11 @@ export default function App() {
         title="Daily Login Streak Tercatat!"
         onClose={() => setStreakPopup(null)}
         maxWidthClass="max-w-md"
+        footer={
+          <Button onClick={() => setStreakPopup(null)} className="w-full">
+            Mulai Belajar
+          </Button>
+        }
       >
         {streakPopup && (
           <div className="text-center space-y-4">
@@ -274,10 +279,6 @@ export default function App() {
                 <div>{streakPopup.unlockedAchievements.join(', ')}</div>
               </div>
             )}
-
-            <Button onClick={() => setStreakPopup(null)} className="w-full">
-              Mulai Belajar
-            </Button>
           </div>
         )}
       </Modal>

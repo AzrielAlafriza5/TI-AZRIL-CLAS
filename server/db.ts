@@ -199,12 +199,39 @@ export function initDatabase(): void {
       attendance_date TEXT NOT NULL,
       meeting_number INTEGER NOT NULL CHECK (meeting_number >= 1),
       status TEXT NOT NULL CHECK (status IN ('hadir', 'izin', 'sakit', 'alpha')),
-      source TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual', 'excel')),
+      source TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual', 'excel', 'luring')),
       import_id TEXT,
+      session_id TEXT,
       recorded_by TEXT NOT NULL REFERENCES profiles(id),
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now')),
       UNIQUE (student_id, attendance_date, meeting_number)
+    );
+
+    -- 11b. offline_attendance_sessions (scheduled offline check-ins)
+    CREATE TABLE IF NOT EXISTS offline_attendance_sessions (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      location TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      attendance_date TEXT NOT NULL,
+      meeting_number INTEGER NOT NULL DEFAULT 1 CHECK (meeting_number >= 1),
+      start_at TEXT NOT NULL,
+      end_at TEXT NOT NULL,
+      target_all_classes INTEGER NOT NULL DEFAULT 1,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_by TEXT NOT NULL REFERENCES profiles(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    -- 11c. offline_attendance_targets (when target_all_classes = 0)
+    CREATE TABLE IF NOT EXISTS offline_attendance_targets (
+      id TEXT PRIMARY KEY,
+      session_id TEXT NOT NULL REFERENCES offline_attendance_sessions(id) ON DELETE CASCADE,
+      study_program_id TEXT NOT NULL REFERENCES study_programs(id) ON DELETE CASCADE,
+      class_id TEXT NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+      UNIQUE (session_id, class_id)
     );
 
     -- 12. point_transactions
@@ -357,6 +384,42 @@ export function initDatabase(): void {
         FROM excel_import_history;
       DROP TABLE excel_import_history;
       ALTER TABLE excel_import_history_migrated RENAME TO excel_import_history;
+      COMMIT;
+    `);
+  }
+
+  // Safe migration if attendance was created before 'luring' source and session_id were added
+  const attendanceMeta = db
+    .prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'attendance'`)
+    .get() as { sql?: string } | undefined;
+  if (
+    attendanceMeta?.sql &&
+    (!attendanceMeta.sql.includes("'luring'") || !attendanceMeta.sql.includes('session_id'))
+  ) {
+    db.exec(`
+      BEGIN IMMEDIATE;
+      CREATE TABLE attendance_migrated (
+        id TEXT PRIMARY KEY,
+        student_id TEXT NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+        class_id TEXT NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+        attendance_date TEXT NOT NULL,
+        meeting_number INTEGER NOT NULL CHECK (meeting_number >= 1),
+        status TEXT NOT NULL CHECK (status IN ('hadir', 'izin', 'sakit', 'alpha')),
+        source TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual', 'excel', 'luring')),
+        import_id TEXT,
+        session_id TEXT,
+        recorded_by TEXT NOT NULL REFERENCES profiles(id),
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+        UNIQUE (student_id, attendance_date, meeting_number)
+      );
+      INSERT INTO attendance_migrated (
+        id, student_id, class_id, attendance_date, meeting_number, status, source, import_id, session_id, recorded_by, created_at, updated_at
+      )
+      SELECT id, student_id, class_id, attendance_date, meeting_number, status, source, import_id, NULL, recorded_by, created_at, updated_at
+      FROM attendance;
+      DROP TABLE attendance;
+      ALTER TABLE attendance_migrated RENAME TO attendance;
       COMMIT;
     `);
   }

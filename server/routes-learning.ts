@@ -8,6 +8,7 @@ import {
   type AuthedRequest,
   createNotification,
   getJakartaDateString,
+  getJakartaDateTimeString,
   getSystemSettings,
   logAudit,
   recalculateStudentTotals,
@@ -1090,6 +1091,40 @@ learningRouter.get('/student/dashboard', (req: AuthedRequest, res) => {
     .all(studentId);
 
   const settings = getSystemSettings();
+  const nowJakarta = getJakartaDateTimeString();
+
+  const activeOfflineSessions = db
+    .prepare(`
+      SELECT
+        s.*,
+        a.status AS attendance_status,
+        a.source AS attendance_source,
+        a.updated_at AS checked_in_at
+      FROM offline_attendance_sessions s
+      LEFT JOIN attendance a
+        ON a.student_id = ?
+        AND a.attendance_date = s.attendance_date
+        AND a.meeting_number = s.meeting_number
+      WHERE s.is_active = 1
+        AND s.start_at <= ?
+        AND s.end_at >= ?
+        AND (
+          s.target_all_classes = 1
+          OR EXISTS (
+            SELECT 1 FROM offline_attendance_targets t
+            WHERE t.session_id = s.id AND t.class_id = ?
+          )
+        )
+      ORDER BY s.start_at DESC
+    `)
+    .all(studentId, nowJakarta, nowJakarta, student.class_id)
+    .map((s: any) => ({
+      ...s,
+      target_all_classes: Boolean(s.target_all_classes),
+      is_active: Boolean(s.is_active),
+      runtime_status: 'open',
+      has_checked_in: s.attendance_status === 'hadir',
+    }));
 
   res.json({
     student,
@@ -1108,6 +1143,8 @@ learningRouter.get('/student/dashboard', (req: AuthedRequest, res) => {
     },
     recentAttendance,
     recentPoints,
+    activeOfflineSessions,
+    hadirPoints: Number(settings.points.hadir ?? 10),
     levels: settings.levels,
     todayJakarta: getJakartaDateString(),
   });
@@ -1218,6 +1255,251 @@ learningRouter.get('/student/attendance', (req: AuthedRequest, res) => {
   summary.rate = summary.total > 0 ? Math.round((summary.hadir / summary.total) * 100) : 0;
 
   res.json({ records, summary });
+});
+
+learningRouter.get('/student/attendance/offline', (req: AuthedRequest, res) => {
+  if (req.auth!.role !== 'student' || !req.auth!.studentId) {
+    res.status(403).json({ error: 'Hanya tersedia untuk akun mahasiswa.' });
+    return;
+  }
+
+  const student = db
+    .prepare(`SELECT id, class_id FROM students WHERE id = ?`)
+    .get(req.auth!.studentId) as { id: string; class_id: string } | undefined;
+
+  if (!student) {
+    res.status(404).json({ error: 'Data mahasiswa tidak ditemukan.' });
+    return;
+  }
+
+  const nowJakarta = getJakartaDateTimeString();
+  const settings = getSystemSettings();
+
+  const rows = db
+    .prepare(`
+      SELECT
+        s.*,
+        a.status AS attendance_status,
+        a.source AS attendance_source,
+        a.updated_at AS checked_in_at
+      FROM offline_attendance_sessions s
+      LEFT JOIN attendance a
+        ON a.student_id = ?
+        AND a.attendance_date = s.attendance_date
+        AND a.meeting_number = s.meeting_number
+      WHERE s.target_all_classes = 1
+         OR EXISTS (
+           SELECT 1 FROM offline_attendance_targets t
+           WHERE t.session_id = s.id AND t.class_id = ?
+         )
+      ORDER BY
+        CASE WHEN s.is_active = 1 AND s.end_at >= ? THEN 0 ELSE 1 END ASC,
+        s.attendance_date DESC,
+        s.start_at DESC
+      LIMIT 30
+    `)
+    .all(student.id, student.class_id, nowJakarta) as Array<Record<string, any>>;
+
+  const sessions = rows.map((s) => {
+    let runtimeStatus: 'open' | 'upcoming' | 'ended' | 'closed' = 'open';
+    if (!s.is_active) runtimeStatus = 'closed';
+    else if (nowJakarta < s.start_at) runtimeStatus = 'upcoming';
+    else if (nowJakarta > s.end_at) runtimeStatus = 'ended';
+
+    return {
+      ...s,
+      target_all_classes: Boolean(s.target_all_classes),
+      is_active: Boolean(s.is_active),
+      runtime_status: runtimeStatus,
+      has_checked_in: s.attendance_status === 'hadir',
+    };
+  });
+
+  res.json({
+    sessions,
+    nowJakarta,
+    hadirPoints: Number(settings.points.hadir ?? 10),
+  });
+});
+
+learningRouter.post('/student/attendance/offline/:id/checkin', (req: AuthedRequest, res) => {
+  if (req.auth!.role !== 'student' || !req.auth!.studentId) {
+    res.status(403).json({ error: 'Hanya tersedia untuk akun mahasiswa.' });
+    return;
+  }
+
+  const sessionId = String(req.params.id ?? '').trim();
+  const student = db
+    .prepare(`SELECT id, profile_id, full_name, class_id FROM students WHERE id = ?`)
+    .get(req.auth!.studentId) as
+    | { id: string; profile_id: string; full_name: string; class_id: string }
+    | undefined;
+
+  if (!student) {
+    res.status(404).json({ error: 'Data mahasiswa tidak ditemukan.' });
+    return;
+  }
+
+  const session = db
+    .prepare(`SELECT * FROM offline_attendance_sessions WHERE id = ?`)
+    .get(sessionId) as Record<string, any> | undefined;
+
+  if (!session) {
+    res.status(404).json({ error: 'Jadwal absensi luring tidak ditemukan.' });
+    return;
+  }
+
+  if (!session.target_all_classes) {
+    const targeted = db
+      .prepare(`SELECT id FROM offline_attendance_targets WHERE session_id = ? AND class_id = ?`)
+      .get(sessionId, student.class_id);
+    if (!targeted) {
+      res.status(403).json({ error: 'Sesi absensi luring ini tidak ditujukan untuk kelas Anda.' });
+      return;
+    }
+  }
+
+  if (!session.is_active) {
+    res.status(400).json({ error: 'Sesi absensi luring telah ditutup oleh administrator.' });
+    return;
+  }
+
+  const nowJakarta = getJakartaDateTimeString();
+  if (nowJakarta < session.start_at) {
+    res.status(400).json({
+      error: `Absensi luring belum dibuka (mulai pukul ${String(session.start_at).slice(11, 16)} WIB).`,
+    });
+    return;
+  }
+  if (nowJakarta > session.end_at) {
+    res.status(400).json({
+      error: `Waktu absensi luring telah berakhir (berakhir pukul ${String(session.end_at).slice(11, 16)} WIB).`,
+    });
+    return;
+  }
+
+  const settings = getSystemSettings();
+  const hadirPoints = Number(settings.points.hadir ?? 0);
+  const refId = `${session.attendance_date}:m${session.meeting_number}`;
+
+  let alreadyCheckedIn = false;
+  let awardedPoints = 0;
+
+  withTransaction(() => {
+    const existing = db
+      .prepare(
+        `SELECT id, status, session_id FROM attendance WHERE student_id = ? AND attendance_date = ? AND meeting_number = ?`
+      )
+      .get(student.id, session.attendance_date, session.meeting_number) as
+      | { id: string; status: 'hadir' | 'izin' | 'sakit' | 'alpha'; session_id: string | null }
+      | undefined;
+
+    if (!existing) {
+      db.prepare(`
+        INSERT INTO attendance (
+          id, student_id, class_id, attendance_date, meeting_number,
+          status, source, session_id, recorded_by
+        )
+        VALUES (?, ?, ?, ?, ?, 'hadir', 'luring', ?, ?)
+      `).run(
+        crypto.randomUUID(),
+        student.id,
+        student.class_id,
+        session.attendance_date,
+        session.meeting_number,
+        session.id,
+        req.auth!.profileId
+      );
+
+      if (hadirPoints !== 0) {
+        const ptRes = db
+          .prepare(`
+            INSERT OR IGNORE INTO point_transactions (
+              id, student_id, amount, source, description, reference_type, reference_id, admin_id
+            )
+            VALUES (?, ?, ?, 'attendance', ?, 'attendance', ?, ?)
+          `)
+          .run(
+            crypto.randomUUID(),
+            student.id,
+            hadirPoints,
+            `Absensi Luring "${session.title}" Pertemuan ${session.meeting_number} (${session.attendance_date}) — HADIR`,
+            refId,
+            null
+          );
+        if (ptRes.changes > 0) {
+          awardedPoints = hadirPoints;
+          recalculateStudentTotals(student.id);
+        }
+      }
+
+      createNotification(
+        student.profile_id,
+        awardedPoints > 0 ? `+${awardedPoints} Poin Absensi Luring` : 'Absensi Luring Tercatat',
+        `Kehadiran Anda pada "${session.title}" (Pertemuan ${session.meeting_number}) berhasil dicatat.`,
+        'attendance'
+      );
+    } else if (existing.status === 'hadir') {
+      alreadyCheckedIn = true;
+      if (!existing.session_id) {
+        db.prepare(`UPDATE attendance SET session_id = ? WHERE id = ?`).run(session.id, existing.id);
+      }
+    } else {
+      const oldPoints = Number(settings.points[existing.status] ?? 0);
+      const delta = hadirPoints - oldPoints;
+
+      db.prepare(`
+        UPDATE attendance
+        SET status = 'hadir', source = 'luring', session_id = ?, recorded_by = ?, updated_at = datetime('now')
+        WHERE id = ?
+      `).run(session.id, req.auth!.profileId, existing.id);
+
+      if (delta !== 0) {
+        db.prepare(`
+          INSERT INTO point_transactions (
+            id, student_id, amount, source, description, reference_type, reference_id, admin_id
+          )
+          VALUES (?, ?, ?, 'adjustment', ?, 'attendance_adjust', ?, ?)
+        `).run(
+          crypto.randomUUID(),
+          student.id,
+          delta,
+          `Absensi Luring "${session.title}" Pertemuan ${session.meeting_number} (${session.attendance_date}): ${existing.status.toUpperCase()} → HADIR`,
+          `${refId}:luring:${Date.now()}`,
+          null
+        );
+        awardedPoints = delta;
+        recalculateStudentTotals(student.id);
+      }
+
+      createNotification(
+        student.profile_id,
+        'Absensi Luring Tercatat',
+        `Kehadiran Anda pada "${session.title}" (Pertemuan ${session.meeting_number}) diperbarui menjadi HADIR.`,
+        'attendance'
+      );
+    }
+
+    if (!alreadyCheckedIn) {
+      logAudit(req.auth!.profileId, 'STUDENT_OFFLINE_CHECKIN', 'offline_attendance_sessions', session.id, {
+        studentId: student.id,
+        attendanceDate: session.attendance_date,
+        meetingNumber: session.meeting_number,
+        awardedPoints,
+      });
+    }
+  });
+
+  res.json({
+    ok: true,
+    alreadyCheckedIn,
+    awardedPoints,
+    message: alreadyCheckedIn
+      ? 'Kehadiran Anda sudah tercatat pada sesi ini.'
+      : awardedPoints > 0
+        ? `Kehadiran luring tercatat! (+${awardedPoints} poin)`
+        : 'Kehadiran luring berhasil dicatat!',
+  });
 });
 
 learningRouter.get('/exp/overview', requireAdmin, (_req, res) => {

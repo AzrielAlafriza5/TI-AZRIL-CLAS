@@ -446,13 +446,29 @@ export function StudentsPage({
             : 'Sistem otomatis mengatur Username = NIM dan Password awal = NIM.'
         }
         onClose={() => setFormModal({ open: false, editing: null })}
+        onSubmit={handleSaveStudent}
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setFormModal({ open: false, editing: null })}
+            >
+              Batal
+            </Button>
+            <Button type="submit" disabled={submitting}>
+              {submitting ? 'Menyimpan...' : 'Simpan'}
+            </Button>
+          </>
+        }
       >
-        <form onSubmit={handleSaveStudent} className="space-y-4">
+        <div className="space-y-4">
           <div>
             <label className="block text-xs font-semibold text-[#4E5849] mb-1.5">Nama Lengkap</label>
             <Input
               type="text"
               required
+              autoFocus
               value={formState.full_name}
               onChange={(e) => setFormState({ ...formState, full_name: e.target.value })}
               placeholder="Contoh: Azril Al Afriza"
@@ -469,43 +485,45 @@ export function StudentsPage({
               className="tabular-nums"
             />
           </div>
-          <div>
-            <label className="block text-xs font-semibold text-[#4E5849] mb-1.5">
-              Program Studi
-            </label>
-            <Select
-              required
-              value={formState.study_program_id}
-              onChange={(e) => {
-                const prodiId = e.target.value;
-                const firstCls = classes.find((c) => c.study_program_id === prodiId)?.id ?? '';
-                setFormState({ ...formState, study_program_id: prodiId, class_id: firstCls });
-              }}
-              className="w-full"
-            >
-              <option value="">Pilih Program Studi</option>
-              {programs.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-[#4E5849] mb-1.5">Kelas Aktif</label>
-            <Select
-              required
-              value={formState.class_id}
-              onChange={(e) => setFormState({ ...formState, class_id: e.target.value })}
-              className="w-full"
-            >
-              <option value="">Pilih Kelas</option>
-              {formClasses.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </Select>
+          <div className="grid grid-cols-1 tablet:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-[#4E5849] mb-1.5">
+                Program Studi
+              </label>
+              <Select
+                required
+                value={formState.study_program_id}
+                onChange={(e) => {
+                  const prodiId = e.target.value;
+                  const firstCls = classes.find((c) => c.study_program_id === prodiId)?.id ?? '';
+                  setFormState({ ...formState, study_program_id: prodiId, class_id: firstCls });
+                }}
+                className="w-full"
+              >
+                <option value="">Pilih Program Studi</option>
+                {programs.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#4E5849] mb-1.5">Kelas Aktif</label>
+              <Select
+                required
+                value={formState.class_id}
+                onChange={(e) => setFormState({ ...formState, class_id: e.target.value })}
+                className="w-full"
+              >
+                <option value="">Pilih Kelas</option>
+                {formClasses.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
           </div>
           <div>
             <label className="block text-xs font-semibold text-[#4E5849] mb-1.5">
@@ -551,19 +569,7 @@ export function StudentsPage({
               })}
             </div>
           </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setFormModal({ open: false, editing: null })}
-            >
-              Batal
-            </Button>
-            <Button type="submit" disabled={submitting}>
-              {submitting ? 'Menyimpan...' : 'Simpan'}
-            </Button>
-          </div>
-        </form>
+        </div>
       </Modal>
 
       {/* Reset Password Modal */}
@@ -576,23 +582,9 @@ export function StudentsPage({
             : ''
         }
         onClose={() => setResetModal({ open: false, student: null })}
-      >
-        <form onSubmit={handleResetPassword} className="space-y-4">
-          <div>
-            <label className="block text-xs font-semibold text-[#4E5849] mb-1.5">
-              Password Baru (Opsional)
-            </label>
-            <Input
-              type="text"
-              value={customPassword}
-              onChange={(e) => setCustomPassword(e.target.value)}
-              placeholder={`Kosongkan untuk reset ke NIM (${resetModal.student?.nim ?? ''})`}
-            />
-            <p className="text-xs text-[#6F7B68] mt-1.5">
-              Jika dikosongkan, password otomatis direset ke NIM mahasiswa.
-            </p>
-          </div>
-          <div className="flex justify-end gap-2 pt-2">
+        onSubmit={handleResetPassword}
+        footer={
+          <>
             <Button
               type="button"
               variant="outline"
@@ -603,8 +595,26 @@ export function StudentsPage({
             <Button type="submit" disabled={submitting}>
               {submitting ? 'Memproses...' : 'Reset Password'}
             </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div>
+            <label className="block text-xs font-semibold text-[#4E5849] mb-1.5">
+              Password Baru (Opsional)
+            </label>
+            <Input
+              type="text"
+              autoFocus
+              value={customPassword}
+              onChange={(e) => setCustomPassword(e.target.value)}
+              placeholder={`Kosongkan untuk reset ke NIM (${resetModal.student?.nim ?? ''})`}
+            />
+            <p className="text-xs text-[#6F7B68] mt-1.5">
+              Jika dikosongkan, password otomatis direset ke NIM mahasiswa.
+            </p>
           </div>
-        </form>
+        </div>
       </Modal>
 
       <ConfirmDialog

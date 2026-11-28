@@ -210,6 +210,11 @@ export function getJakartaYesterdayString(todayJakarta: string): string {
   return `${py}-${pm}-${pd}`;
 }
 
+export function getJakartaDateTimeString(date: Date = new Date()): string {
+  const jakartaMs = date.getTime() + 7 * 60 * 60 * 1000;
+  return new Date(jakartaMs).toISOString().slice(0, 16);
+}
+
 export function getSystemSettings(): SystemSettings {
   const rows = db.prepare(`SELECT key, value FROM system_settings`).all() as Array<{ key: string; value: string }>;
   const map: Record<string, any> = {};

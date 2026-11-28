@@ -311,11 +311,23 @@ export function StudentDetailPage({ studentId, onBack, onToast }: StudentDetailP
         title="Ubah Status Mahasiswa"
         subtitle={student.full_name}
         onClose={() => setStatusModalOpen(false)}
+        onSubmit={handleSaveStatus}
+        footer={
+          <>
+            <Button type="button" variant="outline" onClick={() => setStatusModalOpen(false)}>
+              Batal
+            </Button>
+            <Button type="submit" disabled={submitting}>
+              {submitting ? 'Menyimpan...' : 'Simpan Status'}
+            </Button>
+          </>
+        }
       >
-        <form onSubmit={handleSaveStatus} className="space-y-4">
+        <div className="space-y-4">
           <div>
             <label className="block text-xs font-semibold text-[#4E5849] mb-1.5">Status</label>
             <Select
+              autoFocus
               value={newStatus}
               onChange={(e) => setNewStatus(e.target.value as StudentStatus)}
               className="w-full"
@@ -336,15 +348,7 @@ export function StudentDetailPage({ studentId, onBack, onToast }: StudentDetailP
               placeholder="Catatan perubahan status..."
             />
           </div>
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setStatusModalOpen(false)}>
-              Batal
-            </Button>
-            <Button type="submit" disabled={submitting}>
-              {submitting ? 'Menyimpan...' : 'Simpan Status'}
-            </Button>
-          </div>
-        </form>
+        </div>
       </Modal>
     </div>
   );

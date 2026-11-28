@@ -591,13 +591,25 @@ export function AssignmentsPage({ user, onToast }: AssignmentsPageProps) {
         subtitle="Pilih satu atau beberapa kelas penerima tugas."
         onClose={() => setCreateOpen(false)}
         maxWidthClass="max-w-xl"
+        onSubmit={handleCreateAssignment}
+        footer={
+          <>
+            <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
+              Batal
+            </Button>
+            <Button type="submit" disabled={submitting || uploading}>
+              {submitting ? 'Menyimpan...' : 'Publikasikan Tugas'}
+            </Button>
+          </>
+        }
       >
-        <form onSubmit={handleCreateAssignment} className="space-y-4">
+        <div className="space-y-4">
           <div>
             <label className="block text-xs font-semibold text-[#4E5849] mb-1.5">Judul Tugas</label>
             <Input
               type="text"
               required
+              autoFocus
               value={formState.title}
               onChange={(e) => setFormState({ ...formState, title: e.target.value })}
               placeholder="Contoh: Praktikum 2 — Algoritma Sorting"
@@ -656,7 +668,7 @@ export function AssignmentsPage({ user, onToast }: AssignmentsPageProps) {
                 const f = e.target.files?.[0];
                 if (f) handleAttachmentUpload(f, 'admin');
               }}
-              className="text-xs text-[#4E5849]"
+              className="block w-full text-xs text-[#4E5849] file:mr-3 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-[#DCECB8] file:text-[#20251D] hover:file:bg-[#B5D45D] cursor-pointer"
             />
             {formState.attachment_name && (
               <div className="text-xs text-[#3E7B27] mt-1 font-semibold">
@@ -669,11 +681,11 @@ export function AssignmentsPage({ user, onToast }: AssignmentsPageProps) {
             <label className="block text-xs font-semibold text-[#4E5849] mb-2">
               Kelas Penerima Tugas
             </label>
-            <div className="max-h-36 overflow-y-auto border border-[#D5E4B6] rounded-[16px] p-3 space-y-2 bg-[#F0F8DF]/50">
+            <div className="max-h-44 overflow-y-auto border border-[#D5E4B6] rounded-[16px] p-3 space-y-2 bg-[#F0F8DF]/50">
               {classes.map((c) => {
                 const checked = formState.class_ids.includes(c.id);
                 return (
-                  <label key={c.id} className="flex items-center gap-2 text-sm cursor-pointer">
+                  <label key={c.id} className="flex items-center gap-2.5 py-0.5 text-sm cursor-pointer">
                     <input
                       type="checkbox"
                       checked={checked}
@@ -685,6 +697,7 @@ export function AssignmentsPage({ user, onToast }: AssignmentsPageProps) {
                             : [...s.class_ids, c.id],
                         }));
                       }}
+                      className="w-4 h-4 accent-[#3E7B27]"
                     />
                     <span className="font-medium text-[#20251D]">
                       {c.name}{' '}
@@ -695,16 +708,7 @@ export function AssignmentsPage({ user, onToast }: AssignmentsPageProps) {
               })}
             </div>
           </div>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
-              Batal
-            </Button>
-            <Button type="submit" disabled={submitting || uploading}>
-              {submitting ? 'Menyimpan...' : 'Publikasikan Tugas'}
-            </Button>
-          </div>
-        </form>
+        </div>
       </Modal>
 
       {/* Admin Grade Modal */}
@@ -713,8 +717,19 @@ export function AssignmentsPage({ user, onToast }: AssignmentsPageProps) {
         title="Penilaian Tugas Mahasiswa"
         subtitle={gradeTarget ? `${gradeTarget.student_name} (${gradeTarget.nim})` : ''}
         onClose={() => setGradeTarget(null)}
+        onSubmit={handleGradeSubmit}
+        footer={
+          <>
+            <Button type="button" variant="outline" onClick={() => setGradeTarget(null)}>
+              Batal
+            </Button>
+            <Button type="submit" disabled={submitting}>
+              {submitting ? 'Menyimpan...' : 'Simpan Penilaian'}
+            </Button>
+          </>
+        }
       >
-        <form onSubmit={handleGradeSubmit} className="space-y-4">
+        <div className="space-y-4">
           {gradeTarget?.answer_text && (
             <div className="p-3.5 rounded-[16px] bg-[#F0F8DF] border border-[#D5E4B6] text-xs text-[#20251D]">
               <div className="font-bold mb-1">Jawaban Mahasiswa:</div>
@@ -734,7 +749,7 @@ export function AssignmentsPage({ user, onToast }: AssignmentsPageProps) {
             </Select>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 tablet:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-[#4E5849] mb-1.5">
                 Nilai (0–100)
@@ -775,16 +790,7 @@ export function AssignmentsPage({ user, onToast }: AssignmentsPageProps) {
               placeholder="Berikan feedback atau catatan revisi..."
             />
           </div>
-
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setGradeTarget(null)}>
-              Batal
-            </Button>
-            <Button type="submit" disabled={submitting}>
-              {submitting ? 'Menyimpan...' : 'Simpan Penilaian'}
-            </Button>
-          </div>
-        </form>
+        </div>
       </Modal>
 
       {/* Student Submission Modal */}
@@ -793,8 +799,19 @@ export function AssignmentsPage({ user, onToast }: AssignmentsPageProps) {
         title={`Kumpulkan Tugas: ${submitTarget?.title ?? ''}`}
         subtitle={`Deadline: ${submitTarget ? String(submitTarget.deadline).replace('T', ' ') : ''}`}
         onClose={() => setSubmitTarget(null)}
+        onSubmit={handleStudentSubmit}
+        footer={
+          <>
+            <Button type="button" variant="outline" onClick={() => setSubmitTarget(null)}>
+              Batal
+            </Button>
+            <Button type="submit" disabled={submitting || uploading}>
+              {submitting ? 'Mengirim...' : 'Kirim Pengumpulan'}
+            </Button>
+          </>
+        }
       >
-        <form onSubmit={handleStudentSubmit} className="space-y-4">
+        <div className="space-y-4">
           <div>
             <label className="block text-xs font-semibold text-[#4E5849] mb-1.5">
               Upload File Tugas (PDF, DOCX, ZIP, dll. Maks 10MB)
@@ -805,7 +822,7 @@ export function AssignmentsPage({ user, onToast }: AssignmentsPageProps) {
                 const f = e.target.files?.[0];
                 if (f) handleAttachmentUpload(f, 'student');
               }}
-              className="text-xs text-[#4E5849]"
+              className="block w-full text-xs text-[#4E5849] file:mr-3 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-[#DCECB8] file:text-[#20251D] hover:file:bg-[#B5D45D] cursor-pointer"
             />
             {submitForm.file_name && (
               <div className="text-xs text-[#3E7B27] mt-1 font-semibold">
@@ -837,16 +854,7 @@ export function AssignmentsPage({ user, onToast }: AssignmentsPageProps) {
               placeholder="Tuliskan ringkasan jawaban atau catatan untuk admin..."
             />
           </div>
-
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setSubmitTarget(null)}>
-              Batal
-            </Button>
-            <Button type="submit" disabled={submitting || uploading}>
-              {submitting ? 'Mengirim...' : 'Kirim Pengumpulan'}
-            </Button>
-          </div>
-        </form>
+        </div>
       </Modal>
 
       <ConfirmDialog

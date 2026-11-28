@@ -381,10 +381,26 @@ export function MaterialsPage({ user, onToast }: MaterialsPageProps) {
       <Modal
         open={modal.open}
         title={modal.editing ? 'Edit Materi Pembelajaran' : 'Tambah Materi Pembelajaran'}
+        subtitle="Lengkapi tautan modul pembelajaran dan tentukan kelas penerima."
         onClose={() => setModal({ open: false, editing: null })}
+        onSubmit={handleSaveMaterial}
         maxWidthClass="max-w-xl"
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setModal({ open: false, editing: null })}
+            >
+              Batal
+            </Button>
+            <Button type="submit" disabled={submitting}>
+              {submitting ? 'Menyimpan...' : 'Simpan Materi'}
+            </Button>
+          </>
+        }
       >
-        <form onSubmit={handleSaveMaterial} className="space-y-4">
+        <div className="space-y-4">
           <div className="grid grid-cols-1 tablet:grid-cols-4 gap-4">
             <div>
               <label className="block text-xs font-semibold text-[#4E5849] mb-1.5">Urutan</label>
@@ -406,6 +422,7 @@ export function MaterialsPage({ user, onToast }: MaterialsPageProps) {
               <Input
                 type="text"
                 required
+                autoFocus
                 value={formState.title}
                 onChange={(e) => setFormState({ ...formState, title: e.target.value })}
                 placeholder="Contoh: Dasar-Dasar Pemrograman"
@@ -464,7 +481,7 @@ export function MaterialsPage({ user, onToast }: MaterialsPageProps) {
             <label className="block text-xs font-semibold text-[#4E5849] mb-2">
               Kelas Penerima
             </label>
-            <div className="max-h-32 overflow-y-auto border border-[#D5E4B6] rounded-[16px] p-3 space-y-2 bg-[#F0F8DF]/50">
+            <div className="max-h-40 overflow-y-auto border border-[#D5E4B6] rounded-[16px] p-3 space-y-2 bg-[#F0F8DF]/50">
               {classes.map((c) => {
                 const checked = formState.class_ids.includes(c.id);
                 return (
@@ -499,20 +516,7 @@ export function MaterialsPage({ user, onToast }: MaterialsPageProps) {
             />
             <span>Publikasikan langsung ke mahasiswa</span>
           </label>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setModal({ open: false, editing: null })}
-            >
-              Batal
-            </Button>
-            <Button type="submit" disabled={submitting}>
-              {submitting ? 'Menyimpan...' : 'Simpan Materi'}
-            </Button>
-          </div>
-        </form>
+        </div>
       </Modal>
 
       <ConfirmDialog
