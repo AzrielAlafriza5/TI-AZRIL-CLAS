@@ -16,6 +16,7 @@ import {
   UserCheck,
   Activity,
   RotateCcw,
+  Clock,
 } from 'lucide-react';
 import { apiFetch, getAuthToken } from '../../lib/api.ts';
 import { Button, Input, Select } from '../ui/DesignSystem.tsx';
@@ -27,6 +28,7 @@ export type ExportDatasetKey =
   | 'offline_sessions'
   | 'assignments'
   | 'submissions'
+  | 'missing_submissions'
   | 'materials'
   | 'points'
   | 'exp'
@@ -53,7 +55,7 @@ const DATASET_CATALOG: Array<{
   {
     key: 'students',
     label: 'Data Mahasiswa',
-    description: 'NIM, nama, kelas, prodi, status, poin, EXP, level & streak',
+    description: 'NIM, nama, kelas, prodi, status, poin, EXP & tugas belum dikirim',
     icon: Users,
   },
   {
@@ -79,6 +81,12 @@ const DATASET_CATALOG: Array<{
     label: 'Pengumpulan & Nilai Tugas',
     description: 'Jawaban mahasiswa, link Drive, file, nilai & poin',
     icon: Send,
+  },
+  {
+    key: 'missing_submissions',
+    label: 'Belum Mengumpulkan Tugas',
+    description: 'Daftar mahasiswa yang belum mengirim tiap tugas per kelas',
+    icon: Clock,
   },
   {
     key: 'materials',

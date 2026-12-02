@@ -129,6 +129,22 @@ adminRouter.get('/dashboard', (req, res) => {
     ).c
   );
 
+  const missingAssignmentsRow = db
+    .prepare(`
+      SELECT
+        COUNT(DISTINCT s.id) AS student_count,
+        COUNT(*) AS slot_count
+      FROM students s
+      JOIN assignment_targets at ON at.class_id = s.class_id
+      LEFT JOIN submissions sub ON sub.assignment_id = at.assignment_id AND sub.student_id = s.id
+      WHERE sub.id IS NULL
+      ${studentFilters.length ? `AND ${studentFilters.join(' AND ')}` : ''}
+    `)
+    .get(...studentParams) as { student_count: number; slot_count: number };
+
+  const studentsWithMissingAssignments = Number(missingAssignmentsRow?.student_count ?? 0);
+  const totalMissingSubmissions = Number(missingAssignmentsRow?.slot_count ?? 0);
+
   // Totals for Points, EXP, Streaks
   const aggRow = db
     .prepare(`
@@ -320,6 +336,8 @@ adminRouter.get('/dashboard', (req, res) => {
       statusCounts,
       totalAssignments,
       totalSubmissions,
+      studentsWithMissingAssignments,
+      totalMissingSubmissions,
       attendanceStats,
       totalPoints: Number(aggRow.sum_points),
       totalExp: Number(aggRow.sum_exp),

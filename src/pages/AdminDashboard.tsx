@@ -30,6 +30,7 @@ import {
   FileSpreadsheet,
   Activity,
   Download,
+  Clock,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api.ts';
 import { DESIGN_TOKENS } from '../lib/designTokens.ts';
@@ -237,8 +238,9 @@ export function AdminDashboard({ onNavigate, onSelectStudent, onToast }: AdminDa
                   </h2>
                   <p className="text-sm text-[#DCECB8]/80 mt-1.5 leading-relaxed">
                     Tingkat kehadiran {data.kpis.attendanceStats.rate}% dengan total{' '}
-                    {data.kpis.totalSubmissions} pengumpulan tugas dan {data.kpis.activeToday ?? 0}{' '}
-                    login aktif hari ini.
+                    {data.kpis.totalSubmissions} pengumpulan tugas,{' '}
+                    {data.kpis.studentsWithMissingAssignments ?? 0} mahasiswa belum mengumpulkan tugas, dan{' '}
+                    {data.kpis.activeToday ?? 0} login aktif hari ini.
                   </p>
                 </div>
 
@@ -390,7 +392,7 @@ export function AdminDashboard({ onNavigate, onSelectStudent, onToast }: AdminDa
           </div>
 
           {/* Status & Academic Breakdown */}
-          <div className="grid grid-cols-2 tablet:grid-cols-3 desktop:grid-cols-5 gap-4">
+          <div className="grid grid-cols-1 tablet:grid-cols-2 desktop:grid-cols-3 gap-4">
             <StatCard
               label="Mahasiswa Lulus"
               value={data.kpis.statusCounts.hijau}
@@ -421,6 +423,30 @@ export function AdminDashboard({ onNavigate, onSelectStudent, onToast }: AdminDa
               sublabel="Kiriman tugas mahasiswa"
               icon={<Send className="w-5 h-5 text-[#3E7B27]" />}
             />
+            <button
+              type="button"
+              onClick={() => onNavigate('assignments')}
+              className="text-left w-full cursor-pointer"
+            >
+              <StatCard
+                label="Belum Mengumpulkan Tugas"
+                value={data.kpis.studentsWithMissingAssignments ?? 0}
+                sublabel={
+                  (data.kpis.totalMissingSubmissions ?? 0) > 0
+                    ? `${data.kpis.totalMissingSubmissions} tugas belum dikirim`
+                    : 'Semua tugas lengkap'
+                }
+                icon={
+                  <Clock
+                    className={`w-5 h-5 ${
+                      (data.kpis.studentsWithMissingAssignments ?? 0) > 0
+                        ? 'text-[#D13447]'
+                        : 'text-[#3E7B27]'
+                    }`}
+                  />
+                }
+              />
+            </button>
           </div>
 
           {/* Top Performers */}

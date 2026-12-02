@@ -8,6 +8,7 @@ export const EXPORT_DATASET_KEYS = [
   'offline_sessions',
   'assignments',
   'submissions',
+  'missing_submissions',
   'materials',
   'points',
   'exp',
@@ -199,6 +200,27 @@ export function getExportDatasetCounts(filters: ExportFilters): Record<ExportDat
     ).c
   );
 
+  // 5b. missing_submissions
+  const missParams: Array<string | number> = [];
+  const missParts = buildStudentScopeWhere('s', filters, missParams);
+  addDateRangeClause('date(a.created_at)', filters, missParts, missParams);
+  const missWhere = missParts.length ? `AND ${missParts.join(' AND ')}` : '';
+  const missingSubmissionsCount = Number(
+    (
+      db
+        .prepare(`
+          SELECT COUNT(*) AS c
+          FROM students s
+          JOIN assignment_targets at ON at.class_id = s.class_id
+          JOIN assignments a ON a.id = at.assignment_id
+          LEFT JOIN submissions sub ON sub.assignment_id = a.id AND sub.student_id = s.id
+          WHERE sub.id IS NULL
+          ${missWhere}
+        `)
+        .get(...missParams) as { c: number }
+    ).c
+  );
+
   // 6. materials
   const matParams: Array<string | number> = [];
   const matParts: string[] = [];
@@ -308,6 +330,7 @@ export function getExportDatasetCounts(filters: ExportFilters): Record<ExportDat
     offline_sessions: offlineCount,
     assignments: assignmentsCount,
     submissions: submissionsCount,
+    missing_submissions: missingSubmissionsCount,
     materials: materialsCount,
     points: pointsCount,
     exp: expCount,
@@ -331,6 +354,7 @@ export function queryExportDatasets(
     const rows = db
       .prepare(`
         SELECT
+          s.id AS student_id, s.class_id,
           s.nim, s.full_name, sp.code AS prodi_code, sp.name AS prodi_name,
           c.name AS class_name, c.academic_year, s.status,
           s.total_points, s.total_exp, s.current_level,
@@ -347,23 +371,77 @@ export function queryExportDatasets(
       `)
       .all(...params) as Array<Record<string, any>>;
 
-    result.students = rows.map((r) => ({
-      NIM: r.nim,
-      'Nama Lengkap': r.full_name,
-      'Kode Prodi': r.prodi_code,
-      'Program Studi': r.prodi_name,
-      Kelas: r.class_name,
-      'Tahun Akademik': r.academic_year,
-      Status: STATUS_DISPLAY[r.status] ?? r.status,
-      'Total Poin': Number(r.total_points ?? 0),
-      'Total EXP': Number(r.total_exp ?? 0),
-      Level: Number(r.current_level ?? 1),
-      'Streak Saat Ini': Number(r.current_streak ?? 0),
-      'Streak Terbaik': Number(r.best_streak ?? 0),
-      'Total Hari Login': Number(r.total_login_days ?? 0),
-      'Login Terakhir': r.last_login_date ?? '',
-      'Tanggal Terdaftar': String(r.created_at ?? '').slice(0, 19).replace('T', ' '),
-    }));
+    const classAssignmentsRows = db
+      .prepare(`
+        SELECT at.class_id, a.id AS assignment_id, a.title
+        FROM assignment_targets at
+        JOIN assignments a ON a.id = at.assignment_id
+        ORDER BY a.created_at ASC, a.deadline ASC
+      `)
+      .all() as Array<{ class_id: string; assignment_id: string; title: string }>;
+
+    const assignmentsByClass = new Map<
+      string,
+      Array<{ assignment_id: string; number: number; title: string }>
+    >();
+    for (const row of classAssignmentsRows) {
+      const list = assignmentsByClass.get(row.class_id) ?? [];
+      list.push({
+        assignment_id: row.assignment_id,
+        number: list.length + 1,
+        title: row.title,
+      });
+      assignmentsByClass.set(row.class_id, list);
+    }
+
+    const subRows = db
+      .prepare(`SELECT student_id, assignment_id FROM submissions`)
+      .all() as Array<{ student_id: string; assignment_id: string }>;
+    const submittedKeys = new Set<string>(
+      subRows.map((sr) => `${sr.student_id}:${sr.assignment_id}`)
+    );
+
+    result.students = rows.map((r) => {
+      const classTasks = assignmentsByClass.get(r.class_id) ?? [];
+      const missingTasks = classTasks.filter(
+        (t) => !submittedKeys.has(`${r.student_id}:${t.assignment_id}`)
+      );
+      const submittedCount = classTasks.length - missingTasks.length;
+      const missingStatus =
+        classTasks.length === 0
+          ? 'Belum Ada Tugas'
+          : missingTasks.length === 0
+            ? 'Lengkap'
+            : 'Belum Lengkap';
+
+      return {
+        NIM: r.nim,
+        'Nama Lengkap': r.full_name,
+        'Kode Prodi': r.prodi_code,
+        'Program Studi': r.prodi_name,
+        Kelas: r.class_name,
+        'Tahun Akademik': r.academic_year,
+        Status: STATUS_DISPLAY[r.status] ?? r.status,
+        'Total Poin': Number(r.total_points ?? 0),
+        'Total EXP': Number(r.total_exp ?? 0),
+        Level: Number(r.current_level ?? 1),
+        'Streak Saat Ini': Number(r.current_streak ?? 0),
+        'Streak Terbaik': Number(r.best_streak ?? 0),
+        'Total Hari Login': Number(r.total_login_days ?? 0),
+        'Login Terakhir': r.last_login_date ?? '',
+        'Total Tugas Kelas': classTasks.length,
+        'Tugas Dikumpulkan': submittedCount,
+        'Tugas Belum Dikirim': missingTasks.length,
+        'Status Pengumpulan Tugas': missingStatus,
+        'Daftar Tugas Belum Dikirim':
+          missingTasks.length > 0
+            ? missingTasks.map((t) => `Tugas ${t.number}: ${t.title}`).join('; ')
+            : classTasks.length > 0
+              ? 'Semua sudah dikumpulkan'
+              : '-',
+        'Tanggal Terdaftar': String(r.created_at ?? '').slice(0, 19).replace('T', ' '),
+      };
+    });
   }
 
   if (selected.has('attendance')) {
@@ -539,6 +617,62 @@ export function queryExportDatasets(
       'Waktu Pengumpulan': String(r.submitted_at ?? '').slice(0, 19).replace('T', ' '),
       'Waktu Dinilai': r.graded_at ? String(r.graded_at).slice(0, 19).replace('T', ' ') : '',
     }));
+  }
+
+  if (selected.has('missing_submissions')) {
+    const classOrderRows = db
+      .prepare(`
+        SELECT at.class_id, a.id AS assignment_id
+        FROM assignment_targets at
+        JOIN assignments a ON a.id = at.assignment_id
+        ORDER BY a.created_at ASC, a.deadline ASC
+      `)
+      .all() as Array<{ class_id: string; assignment_id: string }>;
+
+    const taskNumberMap = new Map<string, number>();
+    const classCounter = new Map<string, number>();
+    for (const row of classOrderRows) {
+      const nextNum = (classCounter.get(row.class_id) ?? 0) + 1;
+      classCounter.set(row.class_id, nextNum);
+      taskNumberMap.set(`${row.class_id}:${row.assignment_id}`, nextNum);
+    }
+
+    const params: Array<string | number> = [];
+    const parts = buildStudentScopeWhere('s', filters, params);
+    addDateRangeClause('date(a.created_at)', filters, parts, params);
+    const extraWhere = parts.length ? `AND ${parts.join(' AND ')}` : '';
+    const rows = db
+      .prepare(`
+        SELECT
+          s.nim, s.full_name, s.status AS student_status,
+          sp.name AS prodi_name, c.id AS class_id, c.name AS class_name,
+          a.id AS assignment_id, a.title AS assignment_title, a.deadline
+        FROM students s
+        JOIN classes c ON c.id = s.class_id
+        JOIN study_programs sp ON sp.id = s.study_program_id
+        JOIN assignment_targets at ON at.class_id = s.class_id
+        JOIN assignments a ON a.id = at.assignment_id
+        LEFT JOIN submissions sub ON sub.assignment_id = a.id AND sub.student_id = s.id
+        WHERE sub.id IS NULL
+        ${extraWhere}
+        ORDER BY sp.name ASC, c.name ASC, s.full_name ASC, a.created_at ASC, a.deadline ASC
+      `)
+      .all(...params) as Array<Record<string, any>>;
+
+    result.missing_submissions = rows.map((r) => {
+      const taskNum = taskNumberMap.get(`${r.class_id}:${r.assignment_id}`) ?? 1;
+      return {
+        NIM: r.nim,
+        'Nama Mahasiswa': r.full_name,
+        'Program Studi': r.prodi_name,
+        Kelas: r.class_name,
+        'Status Mahasiswa': STATUS_DISPLAY[r.student_status] ?? r.student_status,
+        'Tugas Ke-': `Tugas ${taskNum}`,
+        'Judul Tugas': r.assignment_title,
+        Deadline: String(r.deadline ?? '').replace('T', ' '),
+        Keterangan: 'Belum Mengumpulkan',
+      };
+    });
   }
 
   if (selected.has('materials')) {
@@ -783,6 +917,7 @@ const SHEET_TITLES: Record<string, string> = {
   offline_sessions: 'Jadwal Absensi Luring',
   assignments: 'Daftar Tugas',
   submissions: 'Pengumpulan Tugas',
+  missing_submissions: 'Belum Mengumpulkan',
   materials: 'Materi Pembelajaran',
   points: 'Transaksi Poin',
   exp: 'Riwayat EXP',
