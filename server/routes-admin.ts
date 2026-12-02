@@ -2559,3 +2559,99 @@ adminRouter.post('/export', async (req: AuthedRequest, res, next) => {
     next(err);
   }
 });
+
+// ---------------------------------------------------------------------------
+// ADMIN PER-CLASS ASSIGNMENT MATRIX (WHO SUBMITTED / NOT SUBMITTED PER TASK)
+// ---------------------------------------------------------------------------
+adminRouter.get('/assignments/class-matrix', (req, res) => {
+  const requestedClassId = String(req.query.classId ?? '').trim();
+
+  const classes = db
+    .prepare(`
+      SELECT c.id, c.name, c.study_program_id, sp.name AS study_program_name, sp.code AS study_program_code
+      FROM classes c
+      JOIN study_programs sp ON sp.id = c.study_program_id
+      ORDER BY sp.name ASC, c.name ASC
+    `)
+    .all() as Array<{
+      id: string;
+      name: string;
+      study_program_id: string;
+      study_program_name: string;
+      study_program_code: string;
+    }>;
+
+  if (classes.length === 0) {
+    res.json({
+      classes: [],
+      selectedClass: null,
+      assignments: [],
+      students: [],
+      submissions: [],
+    });
+    return;
+  }
+
+  const selectedClass =
+    (requestedClassId ? classes.find((c) => c.id === requestedClassId) : undefined) ?? classes[0];
+
+  const students = db
+    .prepare(`
+      SELECT id, nim, full_name, status
+      FROM students
+      WHERE class_id = ?
+      ORDER BY full_name ASC, nim ASC
+    `)
+    .all(selectedClass.id);
+
+  const rawAssignments = db
+    .prepare(`
+      SELECT a.id, a.title, a.deadline, a.max_points, a.created_at
+      FROM assignments a
+      JOIN assignment_targets at ON at.assignment_id = a.id
+      WHERE at.class_id = ?
+      ORDER BY a.created_at ASC, a.deadline ASC
+    `)
+    .all(selectedClass.id) as Array<{
+      id: string;
+      title: string;
+      deadline: string;
+      max_points: number;
+      created_at: string;
+    }>;
+
+  const assignments = rawAssignments.map((a, index) => ({
+    ...a,
+    number: index + 1,
+    label: `Tugas ${index + 1}`,
+  }));
+
+  const submissions = db
+    .prepare(`
+      SELECT sub.id AS submission_id,
+             sub.assignment_id,
+             sub.student_id,
+             sub.status,
+             sub.score,
+             sub.awarded_points,
+             sub.admin_notes,
+             sub.answer_text,
+             sub.file_url,
+             sub.file_name,
+             sub.drive_link,
+             sub.submitted_at
+      FROM submissions sub
+      JOIN students s ON s.id = sub.student_id
+      JOIN assignment_targets at ON at.assignment_id = sub.assignment_id AND at.class_id = s.class_id
+      WHERE s.class_id = ?
+    `)
+    .all(selectedClass.id);
+
+  res.json({
+    classes,
+    selectedClass,
+    assignments,
+    students,
+    submissions,
+  });
+});

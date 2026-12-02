@@ -9,6 +9,7 @@ import {
   CheckSquare,
   FileText,
   Sparkles,
+  Table2,
 } from 'lucide-react';
 import { apiFetch, downloadProtectedFile, uploadFileToServer } from '../lib/api.ts';
 import {
@@ -19,10 +20,12 @@ import {
   Textarea,
   PageHeader,
   EmptyState,
+  SegmentedControl,
 } from '../components/ui/DesignSystem.tsx';
 import { Modal, ConfirmDialog } from '../components/ui/Modal.tsx';
 import { SubmissionStatusIndicator } from '../components/ui/StatusBadge.tsx';
 import { TableSkeleton } from '../components/ui/Skeleton.tsx';
+import { ClassAssignmentMatrix } from '../components/admin/ClassAssignmentMatrix.tsx';
 import type { Assignment, AuthUser } from '../types/index.ts';
 
 interface AssignmentsPageProps {
@@ -75,6 +78,8 @@ export function AssignmentsPage({ user, onToast }: AssignmentsPageProps) {
   const [autoGradeTarget, setAutoGradeTarget] = useState<Assignment | null>(null);
   const [autoGradeAllOpen, setAutoGradeAllOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [adminView, setAdminView] = useState<'list' | 'matrix'>('list');
+  const [matrixRefreshKey, setMatrixRefreshKey] = useState(0);
 
   const loadData = async () => {
     setLoading(true);
@@ -146,6 +151,7 @@ export function AssignmentsPage({ user, onToast }: AssignmentsPageProps) {
       });
       onToast('success', 'Tugas baru berhasil dibuat dan dikirim ke kelas terpilih.');
       setCreateOpen(false);
+      setMatrixRefreshKey((k) => k + 1);
       await loadData();
     } catch (err: any) {
       onToast('error', err.message);
@@ -162,6 +168,7 @@ export function AssignmentsPage({ user, onToast }: AssignmentsPageProps) {
       onToast('success', 'Tugas berhasil dihapus.');
       setDeleteTarget(null);
       if (selectedAssignment?.id === deleteTarget.id) setSelectedAssignment(null);
+      setMatrixRefreshKey((k) => k + 1);
       await loadData();
     } catch (err: any) {
       onToast('error', err.message);
@@ -205,6 +212,7 @@ export function AssignmentsPage({ user, onToast }: AssignmentsPageProps) {
       });
       onToast('success', 'Penilaian & poin akademik berhasil disimpan.');
       setGradeTarget(null);
+      setMatrixRefreshKey((k) => k + 1);
       if (selectedAssignment) await openSubmissions(selectedAssignment);
       await loadData();
     } catch (err: any) {
@@ -228,6 +236,7 @@ export function AssignmentsPage({ user, onToast }: AssignmentsPageProps) {
       );
       const targetId = autoGradeTarget.id;
       setAutoGradeTarget(null);
+      setMatrixRefreshKey((k) => k + 1);
       await loadData();
       if (selectedAssignment?.id === targetId) {
         await openSubmissions(selectedAssignment);
@@ -252,6 +261,7 @@ export function AssignmentsPage({ user, onToast }: AssignmentsPageProps) {
         `Koreksi otomatis selesai: ${res.gradedCount} pengumpulan pada ${res.assignmentCount} tugas menerima nilai 100 & +${res.awardedPoints} poin.`
       );
       setAutoGradeAllOpen(false);
+      setMatrixRefreshKey((k) => k + 1);
       await loadData();
       if (selectedAssignment) {
         await openSubmissions(selectedAssignment);
@@ -321,7 +331,52 @@ export function AssignmentsPage({ user, onToast }: AssignmentsPageProps) {
         }
       />
 
-      {loading ? (
+      {isAdmin && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <SegmentedControl
+            value={adminView}
+            onChange={setAdminView}
+            options={[
+              {
+                id: 'list',
+                label: 'Daftar Tugas',
+                icon: <ClipboardList className="w-4 h-4" />,
+              },
+              {
+                id: 'matrix',
+                label: 'Daftar Tugas per Kelas',
+                icon: <Table2 className="w-4 h-4" />,
+              },
+            ]}
+          />
+        </div>
+      )}
+
+      {isAdmin && adminView === 'matrix' ? (
+        <ClassAssignmentMatrix
+          refreshTrigger={matrixRefreshKey}
+          onToast={onToast}
+          onSelectSubmission={(student, assignment, submission) => {
+            setGradeTarget({
+              submission_id: submission.submission_id,
+              student_name: student.full_name,
+              nim: student.nim,
+              answer_text: submission.answer_text,
+              status: submission.status,
+              score: submission.score,
+              awarded_points: submission.awarded_points,
+              admin_notes: submission.admin_notes,
+              max_points: assignment.max_points,
+            });
+            setGradeForm({
+              status: submission.status === 'revision' ? 'revision' : 'graded',
+              score: submission.score !== null ? String(submission.score) : '90',
+              awarded_points: String(submission.awarded_points || assignment.max_points),
+              admin_notes: submission.admin_notes || '',
+            });
+          }}
+        />
+      ) : loading ? (
         <TableSkeleton rows={5} />
       ) : assignments.length === 0 ? (
         <EmptyState
@@ -455,7 +510,7 @@ export function AssignmentsPage({ user, onToast }: AssignmentsPageProps) {
       )}
 
       {/* Admin Submissions Inspection Table */}
-      {isAdmin && selectedAssignment && (
+      {isAdmin && adminView === 'list' && selectedAssignment && (
         <Card className="p-0 overflow-hidden">
           <div className="px-6 py-5 border-b border-[#D5E4B6] flex items-center justify-between gap-3">
             <div>
@@ -765,12 +820,12 @@ export function AssignmentsPage({ user, onToast }: AssignmentsPageProps) {
             </div>
             <div>
               <label className="block text-xs font-semibold text-[#4E5849] mb-1.5">
-                Poin Akademik (Maks {selectedAssignment?.max_points ?? 100})
+                Poin Akademik (Maks {gradeTarget?.max_points ?? selectedAssignment?.max_points ?? 100})
               </label>
               <Input
                 type="number"
                 min={0}
-                max={selectedAssignment?.max_points ?? 100}
+                max={gradeTarget?.max_points ?? selectedAssignment?.max_points ?? 100}
                 disabled={gradeForm.status === 'revision'}
                 value={gradeForm.status === 'revision' ? '0' : gradeForm.awarded_points}
                 onChange={(e) => setGradeForm({ ...gradeForm, awarded_points: e.target.value })}

@@ -242,3 +242,55 @@ export interface LeaderboardEntry {
   current_level: number;
   current_streak: number;
 }
+
+export interface ClassMatrixAssignment {
+  id: string;
+  number: number;
+  label: string;
+  title: string;
+  deadline: string;
+  max_points: number;
+  created_at: string;
+}
+
+export interface ClassMatrixStudent {
+  id: string;
+  nim: string;
+  full_name: string;
+  status: StudentStatus;
+}
+
+export interface ClassMatrixSubmission {
+  submission_id: string;
+  assignment_id: string;
+  student_id: string;
+  status: 'submitted' | 'late' | 'graded' | 'revision';
+  score: number | null;
+  awarded_points: number;
+  admin_notes: string;
+  answer_text: string;
+  file_url: string | null;
+  file_name: string | null;
+  drive_link: string | null;
+  submitted_at: string;
+}
+
+export interface ClassAssignmentMatrixResponse {
+  classes: Array<{
+    id: string;
+    name: string;
+    study_program_id: string;
+    study_program_name: string;
+    study_program_code: string;
+  }>;
+  selectedClass: {
+    id: string;
+    name: string;
+    study_program_id: string;
+    study_program_name: string;
+    study_program_code: string;
+  } | null;
+  assignments: ClassMatrixAssignment[];
+  students: ClassMatrixStudent[];
+  submissions: ClassMatrixSubmission[];
+}
