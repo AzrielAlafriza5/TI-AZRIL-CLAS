@@ -14,6 +14,7 @@ import {
   Pencil,
   Trash2,
   RefreshCw,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api.ts';
 import {
@@ -31,6 +32,7 @@ import {
 import { Modal, ConfirmDialog } from '../components/ui/Modal.tsx';
 import { AttendanceStatusIndicator, StudentStatusIndicator } from '../components/ui/StatusBadge.tsx';
 import { TableSkeleton } from '../components/ui/Skeleton.tsx';
+import { AttendanceExcelImportPanel } from '../components/admin/AttendanceExcelImportPanel.tsx';
 import type {
   AttendanceStatus,
   AuthUser,
@@ -118,7 +120,7 @@ export function AttendancePage({ user, onToast }: AttendancePageProps) {
   const [checkingInId, setCheckingInId] = useState<string | null>(null);
 
   // Admin View Mode & Offline Sessions State
-  const [adminTab, setAdminTab] = useState<'offline' | 'manual'>('offline');
+  const [adminTab, setAdminTab] = useState<'offline' | 'manual' | 'import'>('offline');
   const [offlineSessions, setOfflineSessions] = useState<OfflineAttendanceSession[]>([]);
   const [offlineLoading, setOfflineLoading] = useState(true);
 
@@ -689,12 +691,22 @@ export function AttendancePage({ user, onToast }: AttendancePageProps) {
     <div className="space-y-6 pb-24 desktop:pb-0">
       <PageHeader
         title="Absensi & Jadwal Luring"
-        description="Jadwalkan sesi absensi luring agar mahasiswa semua kelas dapat menekan tombol Hadir langsung, atau kelola absensi manual."
+        description="Jadwalkan sesi absensi luring untuk mahasiswa, kelola checklist manual, atau impor absensi Excel untuk berapa pun jumlah minggu."
         actions={
-          <Button onClick={openCreateOfflineModal}>
-            <Plus className="w-4 h-4" />
-            <span>Jadwalkan Absensi Luring</span>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              onClick={() => setAdminTab('import')}
+              className="whitespace-nowrap"
+            >
+              <FileSpreadsheet className="w-4 h-4" />
+              <span>Impor Absensi</span>
+            </Button>
+            <Button onClick={openCreateOfflineModal} className="whitespace-nowrap">
+              <Plus className="w-4 h-4" />
+              <span>Jadwalkan Absensi Luring</span>
+            </Button>
+          </div>
         }
       />
 
@@ -711,6 +723,11 @@ export function AttendancePage({ user, onToast }: AttendancePageProps) {
             id: 'manual',
             label: 'Checklist Manual',
             icon: <CalendarCheck className="w-3.5 h-3.5" />,
+          },
+          {
+            id: 'import',
+            label: 'Impor Absensi (Excel)',
+            icon: <FileSpreadsheet className="w-3.5 h-3.5" />,
           },
         ]}
       />
@@ -827,7 +844,7 @@ export function AttendancePage({ user, onToast }: AttendancePageProps) {
             })}
           </div>
         )
-      ) : (
+      ) : adminTab === 'manual' ? (
         <>
           {/* Manual Controls */}
           <Card className="grid grid-cols-1 tablet:grid-cols-2 desktop:grid-cols-4 gap-4">
@@ -1054,6 +1071,16 @@ export function AttendancePage({ user, onToast }: AttendancePageProps) {
             )}
           </Card>
         </>
+      ) : (
+        <Card>
+          <AttendanceExcelImportPanel
+            onToast={onToast}
+            onImportComplete={() => {
+              loadAttendance();
+              loadOfflineSessions();
+            }}
+          />
+        </Card>
       )}
 
       {/* Create / Edit Offline Attendance Modal */}

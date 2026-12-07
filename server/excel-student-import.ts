@@ -394,23 +394,23 @@ function detectWeekNumberFromHeader(headerText: string, parentHeaderText = ''): 
   const combined = `${parentHeaderText} ${headerText}`.trim().toLowerCase();
   const h = headerText.trim().toLowerCase();
 
-  // Direct patterns: "Minggu ke-1", "Minggu 1", "Pertemuan 1", "M1", "M-1", "P1", "W1"
-  const mExplicit = h.match(/^(?:minggu\s*(?:ke)?[-\s]*|pertemuan\s*(?:ke)?[-\s]*|m[-\s]*|p[-\s]*|w[-\s]*)(\d{1,2})$/i);
+  // Direct patterns: "Minggu ke-1", "Minggu 16", "Pertemuan 24", "M1", "M-12", "P10", "W15"
+  const mExplicit = h.match(/^(?:minggu\s*(?:ke)?[-\s.:]*|pertemuan\s*(?:ke)?[-\s.:]*|week\s*[-\s.:]*|m[-\s.:]*|p[-\s.:]*|w[-\s.:]*)(\d+)$/i);
   if (mExplicit) {
     const num = Number(mExplicit[1]);
-    if (num >= 1 && num <= 9) return num;
+    if (Number.isSafeInteger(num) && num >= 1) return num;
   }
 
-  const mInside = h.match(/(?:minggu|pertemuan)\s*(?:ke)?[-\s:]*(\d{1,2})/i);
+  const mInside = h.match(/(?:minggu|pertemuan|week)\s*(?:ke)?[-\s.:]*(\d+)/i);
   if (mInside) {
     const num = Number(mInside[1]);
-    if (num >= 1 && num <= 9) return num;
+    if (Number.isSafeInteger(num) && num >= 1) return num;
   }
 
-  // Sub-header numeric 1..9 when parent header mentions Minggu / Pertemuan / Absensi / Kehadiran
-  if (/^\d$/.test(h) && /(minggu|pertemuan|absen|hadir|kehadiran)/.test(combined)) {
+  // Sub-header numeric 1..N when parent header mentions Minggu / Pertemuan / Absensi / Kehadiran
+  if (/^\d+$/.test(h) && /(minggu|pertemuan|absen|hadir|kehadiran|week)/.test(combined)) {
     const num = Number(h);
-    if (num >= 1 && num <= 9) return num;
+    if (Number.isSafeInteger(num) && num >= 1) return num;
   }
 
   return null;
@@ -573,7 +573,7 @@ export async function parseStudentExcelBuffer(
     workbook.eachSheet((ws) => {
       const sheetName = ws.name;
       const maxScanRows = Math.min(25, ws.rowCount || 0);
-      const maxCols = Math.min(40, ws.columnCount || 20);
+      const maxCols = Math.max(ws.columnCount || 0, ws.actualColumnCount || 0, 20);
 
       let bannerText = '';
       for (let r = 1; r <= Math.min(6, maxScanRows); r++) {

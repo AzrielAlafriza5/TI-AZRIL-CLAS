@@ -21,6 +21,10 @@ import {
   resolveHesTargetAssignment,
 } from './excel-student-import.ts';
 import {
+  addDaysToIsoDate as addDaysIso,
+  parseAttendanceExcelBuffer,
+} from './excel-attendance-import.ts';
+import {
   EXPORT_DATASET_KEYS,
   type ExportDatasetKey,
   buildExportExcelBuffer,
@@ -1858,6 +1862,278 @@ adminRouter.post('/import/attendance/commit', (req: AuthedRequest, res) => {
   res.json({ ok: true, committed, importId });
 });
 
+adminRouter.post(
+  '/import/attendance/flexible-preview',
+  uploadMemory.single('file'),
+  async (req, res, next) => {
+    try {
+      if (!req.file) {
+        res.status(400).json({ error: 'File Excel absensi wajib diunggah.' });
+        return;
+      }
+
+      const originalName = String(req.file.originalname || 'absensi.xlsx');
+      const lowerName = originalName.toLowerCase();
+      if (
+        !lowerName.endsWith('.xlsx') &&
+        !lowerName.endsWith('.xls') &&
+        !lowerName.endsWith('.csv')
+      ) {
+        res.status(400).json({
+          error: 'Format file tidak didukung. Unggah file .xlsx, .xls, atau .csv.',
+        });
+        return;
+      }
+
+      const rawDate = String(req.body?.attendanceDate ?? '').trim();
+      const attendanceDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
+        ? rawDate
+        : getJakartaDateString();
+      const rawMeeting = Math.floor(Number(req.body?.meetingNumber ?? 1));
+      const meetingNumber = Number.isFinite(rawMeeting) && rawMeeting >= 1 ? rawMeeting : 1;
+      const dateMode =
+        String(req.body?.dateMode ?? 'weekly_offset') === 'single_date'
+          ? 'single_date'
+          : 'weekly_offset';
+      const overwriteExisting = String(req.body?.overwriteExisting ?? '') === '1';
+
+      let selectedSheets: string[] | undefined;
+      if (typeof req.body?.selectedSheets === 'string' && req.body.selectedSheets.trim()) {
+        try {
+          const parsed = JSON.parse(req.body.selectedSheets);
+          if (Array.isArray(parsed)) {
+            selectedSheets = parsed.map((s) => String(s));
+          }
+        } catch {
+          // ignore malformed filter
+        }
+      }
+
+      const preview = await parseAttendanceExcelBuffer(req.file.buffer, originalName, {
+        attendanceDate,
+        meetingNumber,
+        dateMode,
+        overwriteExisting,
+        selectedSheets,
+        getPointsForStatus: getAttendancePoints,
+      });
+
+      res.json(preview);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+adminRouter.post('/import/attendance/flexible-commit', (req: AuthedRequest, res) => {
+  const fileName = String(req.body?.fileName ?? 'absensi.xlsx').trim() || 'absensi.xlsx';
+  const rawDate = String(req.body?.attendanceDate ?? '').trim();
+  const attendanceDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
+    ? rawDate
+    : getJakartaDateString();
+  const overwriteExisting = Boolean(req.body?.overwriteExisting);
+  const dateMode =
+    String(req.body?.dateMode ?? 'weekly_offset') === 'single_date'
+      ? 'single_date'
+      : 'weekly_offset';
+  const rows = Array.isArray(req.body?.rows) ? req.body.rows : [];
+
+  if (rows.length === 0) {
+    res.status(400).json({ error: 'Tidak ada data absensi untuk disimpan.' });
+    return;
+  }
+
+  const importId = crypto.randomUUID();
+  let insertedCount = 0;
+  let updatedCount = 0;
+  let skippedCount = 0;
+  const affectedStudents = new Set<string>();
+  const weeksSet = new Set<number>();
+
+  try {
+    withTransaction(() => {
+      for (const r of rows) {
+        const studentId = String(r?.student_id ?? '').trim();
+        const classId = String(r?.class_id ?? '').trim();
+        const entries = Array.isArray(r?.entries) ? r.entries : [];
+
+        if (!studentId || !classId || entries.length === 0) {
+          continue;
+        }
+
+        let studentPointsChanged = false;
+
+        for (const entry of entries) {
+          const action = String(entry?.action ?? '');
+          if (action !== 'insert' && action !== 'update') {
+            if (action === 'skip_duplicate') skippedCount++;
+            continue;
+          }
+
+          const weekNum = Math.floor(Number(entry?.week ?? 0));
+          const status = String(entry?.status ?? '').trim() as AttendanceStatus;
+          if (
+            !Number.isSafeInteger(weekNum) ||
+            weekNum < 1 ||
+            !['hadir', 'izin', 'sakit', 'alpha'].includes(status)
+          ) {
+            continue;
+          }
+
+          const rawEntryDate = String(entry?.attendanceDate ?? '').trim();
+          const entryDate = /^\d{4}-\d{2}-\d{2}$/.test(rawEntryDate)
+            ? rawEntryDate
+            : dateMode === 'weekly_offset'
+              ? addDaysIso(attendanceDate, (weekNum - 1) * 7)
+              : attendanceDate;
+
+          const existing = db
+            .prepare(
+              `SELECT id, status FROM attendance WHERE student_id = ? AND attendance_date = ? AND meeting_number = ?`
+            )
+            .get(studentId, entryDate, weekNum) as
+            | { id: string; status: AttendanceStatus }
+            | undefined;
+
+          const refId = `${entryDate}:m${weekNum}`;
+
+          if (!existing) {
+            const ins = db
+              .prepare(`
+                INSERT OR IGNORE INTO attendance (id, student_id, class_id, attendance_date, meeting_number, status, source, import_id, recorded_by)
+                VALUES (?, ?, ?, ?, ?, ?, 'excel', ?, ?)
+              `)
+              .run(
+                crypto.randomUUID(),
+                studentId,
+                classId,
+                entryDate,
+                weekNum,
+                status,
+                importId,
+                req.auth!.profileId
+              );
+
+            if (ins.changes > 0) {
+              insertedCount++;
+              weeksSet.add(weekNum);
+              affectedStudents.add(studentId);
+              const pts = getAttendancePoints(status);
+              if (pts !== 0) {
+                db.prepare(`
+                  INSERT OR IGNORE INTO point_transactions (id, student_id, amount, source, description, reference_type, reference_id, admin_id)
+                  VALUES (?, ?, ?, 'attendance', ?, 'attendance', ?, ?)
+                `).run(
+                  crypto.randomUUID(),
+                  studentId,
+                  pts,
+                  `Kehadiran Impor Excel Minggu/Pertemuan ${weekNum} (${entryDate}) — ${status.toUpperCase()}`,
+                  refId,
+                  req.auth!.profileId
+                );
+                studentPointsChanged = true;
+              }
+            }
+          } else if (overwriteExisting && existing.status !== status) {
+            db.prepare(`
+              UPDATE attendance
+              SET status = ?, source = 'excel', import_id = ?, updated_at = datetime('now')
+              WHERE id = ?
+            `).run(status, importId, existing.id);
+
+            updatedCount++;
+            weeksSet.add(weekNum);
+            affectedStudents.add(studentId);
+
+            const delta = getAttendancePoints(status) - getAttendancePoints(existing.status);
+            if (delta !== 0) {
+              db.prepare(`
+                INSERT INTO point_transactions (id, student_id, amount, source, description, reference_type, reference_id, admin_id)
+                VALUES (?, ?, ?, 'adjustment', ?, 'attendance_adjust', ?, ?)
+              `).run(
+                crypto.randomUUID(),
+                studentId,
+                delta,
+                `Pembaruan impor absensi Minggu/Pertemuan ${weekNum} (${entryDate}): ${existing.status.toUpperCase()} → ${status.toUpperCase()}`,
+                `${refId}:${Date.now()}:${crypto.randomUUID().slice(0, 6)}`,
+                req.auth!.profileId
+              );
+              studentPointsChanged = true;
+            }
+          } else {
+            skippedCount++;
+          }
+        }
+
+        if (studentPointsChanged) {
+          recalculateStudentTotals(studentId);
+        }
+      }
+
+      const totalCommitted = insertedCount + updatedCount;
+      if (totalCommitted === 0) {
+        throw new Error('NO_ATTENDANCE_COMMITTED');
+      }
+
+      const summaryPayload = {
+        attendanceDate,
+        dateMode,
+        overwriteExisting,
+        insertedCount,
+        updatedCount,
+        skippedCount,
+        affectedStudents: affectedStudents.size,
+        weeksCount: weeksSet.size,
+      };
+
+      db.prepare(`
+        INSERT INTO excel_import_history (id, import_type, file_name, total_rows, matched_rows, skipped_rows, error_rows, summary_json, imported_by)
+        VALUES (?, 'attendance', ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        importId,
+        fileName,
+        rows.length,
+        totalCommitted,
+        skippedCount,
+        rows.filter((r: any) => r?.matchState === 'invalid' || r?.matchState === 'not_found').length,
+        JSON.stringify(summaryPayload),
+        req.auth!.profileId
+      );
+
+      createNotification(
+        req.auth!.profileId,
+        'Impor Absensi Excel Berhasil',
+        `${totalCommitted} catatan absensi (${affectedStudents.size} mahasiswa, ${weeksSet.size} minggu/pertemuan) berhasil diimpor dari ${fileName}.`,
+        'import'
+      );
+
+      logAudit(req.auth!.profileId, 'EXCEL_IMPORT_ATTENDANCE', 'excel_import_history', importId, {
+        fileName,
+        ...summaryPayload,
+      });
+    });
+  } catch (err: any) {
+    if (err?.message === 'NO_ATTENDANCE_COMMITTED') {
+      res.status(400).json({ error: 'Tidak ada data absensi baru atau pembaruan untuk disimpan.' });
+      return;
+    }
+    throw err;
+  }
+
+  res.json({
+    ok: true,
+    importId,
+    summary: {
+      insertedCount,
+      updatedCount,
+      skippedCount,
+      affectedStudents: affectedStudents.size,
+      weeksCount: weeksSet.size,
+      totalCommitted: insertedCount + updatedCount,
+    },
+  });
+});
+
 // ---------------------------------------------------------------------------
 // STUDENT DATA EXCEL IMPORT (HES ONLY + CELL COLOR STATUS + DEDUPLICATION)
 // ---------------------------------------------------------------------------
@@ -2038,8 +2314,8 @@ adminRouter.post('/import/students/commit', (req: AuthedRequest, res) => {
           const weekNum = Math.round(Number(wk?.week ?? 0));
           const attStatus = String(wk?.status ?? '').trim() as AttendanceStatus;
           if (
+            !Number.isSafeInteger(weekNum) ||
             weekNum < 1 ||
-            weekNum > 9 ||
             !['hadir', 'izin', 'sakit', 'alpha'].includes(attStatus)
           ) {
             continue;

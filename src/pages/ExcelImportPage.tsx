@@ -5,21 +5,18 @@ import {
   Upload,
   Download,
   CheckCircle2,
-  AlertTriangle,
   History,
 } from 'lucide-react';
 import { apiFetch, getAuthToken } from '../lib/api.ts';
 import {
   Card,
   Button,
-  Input,
   PageHeader,
   SegmentedControl,
 } from '../components/ui/DesignSystem.tsx';
-import { StudentStatusIndicator } from '../components/ui/StatusBadge.tsx';
 import { TableSkeleton } from '../components/ui/Skeleton.tsx';
 import { StudentExcelImportPanel } from '../components/admin/StudentExcelImportPanel.tsx';
-import type { StudentStatus } from '../types/index.ts';
+import { AttendanceExcelImportPanel } from '../components/admin/AttendanceExcelImportPanel.tsx';
 
 interface ExcelImportPageProps {
   onToast: (type: 'success' | 'error', text: string) => void;
@@ -27,12 +24,6 @@ interface ExcelImportPageProps {
 
 export function ExcelImportPage({ onToast }: ExcelImportPageProps) {
   const [tab, setTab] = useState<'students' | 'attendance' | 'status' | 'history'>('students');
-
-  // Attendance Import State
-  const [attDate, setAttDate] = useState(new Date().toISOString().slice(0, 10));
-  const [attMeeting, setAttMeeting] = useState(1);
-  const [attFile, setAttFile] = useState<File | null>(null);
-  const [attPreview, setAttPreview] = useState<any | null>(null);
 
   // Status Import State
   const [statusFile, setStatusFile] = useState<File | null>(null);
@@ -59,79 +50,15 @@ export function ExcelImportPage({ onToast }: ExcelImportPageProps) {
     if (tab === 'history') loadHistory();
   }, [tab]);
 
-  const downloadTemplate = (type: 'attendance' | 'status') => {
-    const rows =
-      type === 'attendance'
-        ? [
-            { NIM: '230101001', Nama: 'Azril Al Afriza', Status: 'Hadir' },
-            { NIM: '230101002', Nama: 'Nadia Putri Maharani', Status: 'Izin' },
-          ]
-        : [
-            { NIM: '230101001', Nama: 'Azril Al Afriza', Status: 'Hijau' },
-            { NIM: '230101002', Nama: 'Nadia Putri Maharani', Status: 'Netral' },
-          ];
+  const downloadTemplate = () => {
+    const rows = [
+      { NIM: '230101001', Nama: 'Azril Al Afriza', Status: 'Hijau' },
+      { NIM: '230101002', Nama: 'Nadia Putri Maharani', Status: 'Netral' },
+    ];
     const ws = XLSX.utils.json_to_sheet(rows);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Template');
-    XLSX.writeFile(
-      wb,
-      type === 'attendance'
-        ? 'template_absensi_it_azril_clas.xlsx'
-        : 'template_status_it_azril_clas.xlsx'
-    );
-  };
-
-  const handlePreviewAttendance = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!attFile) {
-      onToast('error', 'Pilih file Excel terlebih dahulu.');
-      return;
-    }
-    setLoading(true);
-    try {
-      const form = new FormData();
-      form.append('file', attFile);
-      form.append('attendanceDate', attDate);
-      form.append('meetingNumber', String(attMeeting));
-
-      const token = getAuthToken();
-      const res = await fetch('/api/admin/import/attendance/preview', {
-        method: 'POST',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-        credentials: 'include',
-        body: form,
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Gagal memproses file Excel');
-      setAttPreview(data);
-    } catch (err: any) {
-      onToast('error', err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleCommitAttendance = async () => {
-    if (!attPreview) return;
-    setCommitting(true);
-    try {
-      const res = await apiFetch<{ committed: number }>('/api/admin/import/attendance/commit', {
-        method: 'POST',
-        body: JSON.stringify({
-          fileName: attPreview.fileName,
-          attendanceDate: attPreview.attendanceDate,
-          meetingNumber: attPreview.meetingNumber,
-          rows: attPreview.rows,
-        }),
-      });
-      onToast('success', `${res.committed} data absensi berhasil diimpor dan poin dihitung.`);
-      setAttPreview(null);
-      setAttFile(null);
-    } catch (err: any) {
-      onToast('error', err.message);
-    } finally {
-      setCommitting(false);
-    }
+    XLSX.writeFile(wb, 'template_status_it_azril_clas.xlsx');
   };
 
   const handlePreviewStatus = async (e: React.FormEvent) => {
@@ -209,159 +136,11 @@ export function ExcelImportPage({ onToast }: ExcelImportPageProps) {
         </Card>
       )}
 
-      {/* TAB 1: ATTENDANCE IMPORT */}
+      {/* TAB 1: ATTENDANCE IMPORT (UNLIMITED WEEKS) */}
       {tab === 'attendance' && (
-        <div className="space-y-6">
-          <Card>
-            <form onSubmit={handlePreviewAttendance} className="space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <FileSpreadsheet className="w-5 h-5 text-[#3E7B27]" />
-                  <h2 className="font-display text-base font-bold text-[#20251D]">
-                    Unggah File Excel Absensi
-                  </h2>
-                </div>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => downloadTemplate('attendance')}
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>Unduh Template Absensi</span>
-                </Button>
-              </div>
-
-              <div className="grid grid-cols-1 tablet:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-[#4E5849] mb-1.5">
-                    Tanggal Absensi
-                  </label>
-                  <Input
-                    type="date"
-                    required
-                    value={attDate}
-                    onChange={(e) => setAttDate(e.target.value)}
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#4E5849] mb-1.5">
-                    Pertemuan Ke-
-                  </label>
-                  <Input
-                    type="number"
-                    min={1}
-                    required
-                    value={attMeeting}
-                    onChange={(e) => setAttMeeting(Math.max(1, Number(e.target.value)))}
-                    className="tabular-nums"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#4E5849] mb-1.5">
-                    File (.xlsx / .xls / .csv)
-                  </label>
-                  <input
-                    type="file"
-                    accept=".xlsx,.xls,.csv"
-                    onChange={(e) => setAttFile(e.target.files?.[0] ?? null)}
-                    className="text-xs text-[#4E5849] mt-2"
-                  />
-                </div>
-              </div>
-
-              <Button type="submit" disabled={loading || !attFile}>
-                <Upload className="w-4 h-4" />
-                <span>{loading ? 'Memeriksa Data...' : 'Baca & Tampilkan Preview'}</span>
-              </Button>
-            </form>
-          </Card>
-
-          {attPreview && (
-            <Card className="p-0 overflow-hidden">
-              <div className="p-6 border-b border-[#D5E4B6] flex flex-col tablet:flex-row tablet:items-center justify-between gap-4">
-                <div>
-                  <h3 className="font-display text-base font-bold text-[#20251D]">
-                    Preview Impor: {attPreview.fileName}
-                  </h3>
-                  <p className="text-xs text-[#6F7B68] mt-0.5 tabular-nums">
-                    Cocok: {attPreview.summary.matched} · Duplikat: {attPreview.summary.duplicates} ·
-                    Tidak Ditemukan: {attPreview.summary.notFound} · Tidak Valid:{' '}
-                    {attPreview.summary.invalid}
-                  </p>
-                </div>
-                <Button
-                  disabled={committing || attPreview.summary.matched === 0}
-                  onClick={handleCommitAttendance}
-                >
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>
-                    {committing
-                      ? 'Menyimpan...'
-                      : `Konfirmasi & Simpan (${attPreview.summary.matched} Data)`}
-                  </span>
-                </Button>
-              </div>
-
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-sm">
-                  <thead>
-                    <tr className="border-b border-[#D5E4B6] bg-[#F0F8DF]/70 text-xs font-semibold text-[#6F7B68]">
-                      <th className="py-3 px-5">Baris</th>
-                      <th className="py-3 px-4">NIM</th>
-                      <th className="py-3 px-4">Mahasiswa</th>
-                      <th className="py-3 px-4">Label</th>
-                      <th className="py-3 px-4">Kelas</th>
-                      <th className="py-3 px-4">Status</th>
-                      <th className="py-3 px-4 text-right">Poin</th>
-                      <th className="py-3 px-5">Hasil Validasi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#D5E4B6]/70">
-                    {attPreview.rows.map((r: any, idx: number) => (
-                      <tr key={idx} className="hover:bg-[#F0F8DF]/45">
-                        <td className="py-3 px-5 text-xs text-[#6F7B68] tabular-nums">
-                          {r.rowNumber}
-                        </td>
-                        <td className="py-3 px-4 text-xs font-semibold text-[#20251D] tabular-nums">
-                          {r.nim || '—'}
-                        </td>
-                        <td className="py-3 px-4 font-medium text-[#20251D]">
-                          {r.full_name || '—'}
-                        </td>
-                        <td className="py-3 px-4">
-                          {r.student_status ? (
-                            <StudentStatusIndicator status={r.student_status as StudentStatus} />
-                          ) : (
-                            '—'
-                          )}
-                        </td>
-                        <td className="py-3 px-4 text-xs text-[#6F7B68]">{r.class_name || '—'}</td>
-                        <td className="py-3 px-4 uppercase text-xs font-bold text-[#20251D]">
-                          {r.status || r.rawStatus || '—'}
-                        </td>
-                        <td className="py-3 px-4 text-right font-bold tabular-nums text-[#3E7B27]">
-                          {r.pointsPreview !== undefined ? `+${r.pointsPreview}` : '—'}
-                        </td>
-                        <td className="py-3 px-5 text-xs">
-                          {r.matchState === 'matched' ? (
-                            <span className="inline-flex items-center gap-1 text-[#3E7B27] font-semibold">
-                              <CheckCircle2 className="w-3.5 h-3.5" /> Siap diimpor
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 text-[#D13447] font-semibold">
-                              <AlertTriangle className="w-3.5 h-3.5" /> {r.error}
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </Card>
-          )}
-        </div>
+        <Card>
+          <AttendanceExcelImportPanel onToast={onToast} />
+        </Card>
       )}
 
       {/* TAB 2: STATUS IMPORT */}
@@ -380,7 +159,7 @@ export function ExcelImportPage({ onToast }: ExcelImportPageProps) {
                   type="button"
                   variant="secondary"
                   size="sm"
-                  onClick={() => downloadTemplate('status')}
+                  onClick={downloadTemplate}
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>Unduh Template Status</span>

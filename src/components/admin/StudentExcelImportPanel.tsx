@@ -248,7 +248,7 @@ export function StudentExcelImportPanel({
               <li>
                 Sistem memindai seluruh sheet, mengekstrak kolom <strong className="text-[#20251D]">NIM</strong>,{' '}
                 <strong className="text-[#20251D]">Nama</strong>, serta absensi mingguan{' '}
-                <strong className="text-[#20251D]">Minggu ke-1 s/d ke-9</strong> (jika tersedia).
+                <strong className="text-[#20251D]">Minggu ke-1 s/d seterusnya</strong> tanpa batasan jumlah minggu (jika tersedia).
               </li>
               <li>
                 Hanya data Program Studi <strong className="text-[#20251D]">HES</strong> (misal sheet{' '}
