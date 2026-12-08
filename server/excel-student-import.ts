@@ -375,7 +375,28 @@ function normalizeNimString(raw: string): string {
 function normalizeWeeklyAttendanceValue(raw: string): AttendanceStatus | null {
   const v = raw.trim().toLowerCase();
   if (!v || v === '-' || v === '—' || v === '0') return null;
-  if (['h', 'hadir', 'present', 'masuk', '✓', '✔', 'v', '1', 'ok', 'y', 'ya'].includes(v)) {
+  if (
+    [
+      'h',
+      'hadir',
+      'd',
+      'disp',
+      'dispen',
+      'dispensasi',
+      'dispensation',
+      'dispen hadir',
+      'present',
+      'masuk',
+      '✓',
+      '✔',
+      'v',
+      '1',
+      'ok',
+      'y',
+      'ya',
+    ].includes(v) ||
+    v.startsWith('dispen')
+  ) {
     return 'hadir';
   }
   if (['i', 'izin', 'ijin', 'permit', 'excused'].includes(v)) {

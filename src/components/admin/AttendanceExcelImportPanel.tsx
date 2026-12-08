@@ -386,7 +386,8 @@ export function AttendanceExcelImportPanel({
                 </li>
                 <li>
                   <strong className="text-[#20251D]">Nilai Kehadiran:</strong>{' '}
-                  <span className="font-semibold text-[#20251D]">H / Hadir / 1 / ✓</span> (Hadir),{' '}
+                  <span className="font-semibold text-[#20251D]">H / Hadir / Dispen / D / 1 / ✓</span>{' '}
+                  (terhitung Hadir),{' '}
                   <span className="font-semibold text-[#20251D]">I / Izin</span> (Izin),{' '}
                   <span className="font-semibold text-[#20251D]">S / Sakit</span> (Sakit),{' '}
                   <span className="font-semibold text-[#20251D]">A / Alpha / X</span> (Alpha). Sel

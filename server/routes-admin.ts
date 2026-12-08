@@ -1651,7 +1651,12 @@ adminRouter.get('/attendance/offline/:id/attendees', (req, res) => {
 
 function normalizeAttendanceInput(raw: string): AttendanceStatus | null {
   const v = raw.trim().toLowerCase();
-  if (['hadir', 'h', 'present', 'masuk'].includes(v)) return 'hadir';
+  if (
+    ['hadir', 'h', 'd', 'disp', 'dispen', 'dispensasi', 'dispensation', 'dispen hadir', 'present', 'masuk'].includes(v) ||
+    v.startsWith('dispen')
+  ) {
+    return 'hadir';
+  }
   if (['izin', 'i', 'permit', 'excused'].includes(v)) return 'izin';
   if (['sakit', 's', 'sick'].includes(v)) return 'sakit';
   if (['alpha', 'a', 'alpa', 'absent', 'tanpa keterangan'].includes(v)) return 'alpha';

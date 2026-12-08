@@ -928,6 +928,7 @@ export function AttendancePage({ user, onToast }: AttendancePageProps) {
                       Aktif: {counts.netral} · Lulus (Hijau): {counts.hijau}
                       {counts.merah > 0 &&
                         ` · AFK (Merah): ${counts.merah} ${includeAfk ? '(ditampilkan)' : '(disembunyikan)'}`}
+                      {' · '}Mahasiswa Dispen tercatat sebagai Hadir
                     </p>
                   )}
                 </div>
