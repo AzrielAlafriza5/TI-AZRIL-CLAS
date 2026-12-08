@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import * as XLSX from 'xlsx';
 import {
   FileSpreadsheet,
@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   AlertTriangle,
   RefreshCw,
+  Trash2,
 } from 'lucide-react';
 import { apiFetch, getAuthToken } from '../../lib/api.ts';
 import { Button, Card, Input, Select } from '../ui/DesignSystem.tsx';
@@ -82,6 +83,8 @@ interface CommitSummary {
 interface AttendanceExcelImportPanelProps {
   onToast?: (type: 'success' | 'error', text: string) => void;
   onImportComplete?: () => void;
+  onRequestReset?: () => void;
+  resetNonce?: number;
 }
 
 function getJakartaTodayDate(): string {
@@ -103,6 +106,8 @@ const SHORT_STATUS: Record<AttendanceStatus, string> = {
 export function AttendanceExcelImportPanel({
   onToast,
   onImportComplete,
+  onRequestReset,
+  resetNonce = 0,
 }: AttendanceExcelImportPanelProps) {
   const [file, setFile] = useState<File | null>(null);
   const [attendanceDate, setAttendanceDate] = useState(getJakartaTodayDate);
@@ -115,6 +120,14 @@ export function AttendanceExcelImportPanel({
   const [preview, setPreview] = useState<PreviewData | null>(null);
   const [rowFilter, setRowFilter] = useState<'all' | 'matched' | 'duplicate' | 'problem'>('all');
   const [commitResult, setCommitResult] = useState<CommitSummary | null>(null);
+
+  useEffect(() => {
+    if (resetNonce > 0) {
+      setPreview(null);
+      setCommitResult(null);
+      setRowFilter('all');
+    }
+  }, [resetNonce]);
 
   const downloadTemplate = (kind: 'multi' | 'single') => {
     const wb = XLSX.utils.book_new();
@@ -351,6 +364,18 @@ export function AttendanceExcelImportPanel({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
+                {onRequestReset && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={onRequestReset}
+                    className="text-[#D13447] border-[#D13447]/40 hover:bg-[#D13447]/10 hover:text-[#D13447]"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Hapus Absensi Lama</span>
+                  </Button>
+                )}
                 <Button
                   type="button"
                   variant="secondary"

@@ -1223,6 +1223,170 @@ adminRouter.post('/attendance/manual', (req: AuthedRequest, res) => {
   res.json({ ok: true, savedCount });
 });
 
+adminRouter.get('/attendance/reset-preview', (req: AuthedRequest, res) => {
+  const classId = String(req.query.classId ?? '').trim();
+
+  let scopeLabel = 'Semua Mahasiswa (Seluruh Kelas)';
+  if (classId) {
+    const cls = db.prepare(`SELECT id, name FROM classes WHERE id = ?`).get(classId) as
+      | { id: string; name: string }
+      | undefined;
+    if (!cls) {
+      res.status(404).json({ error: 'Kelas tidak ditemukan.' });
+      return;
+    }
+    scopeLabel = `Kelas ${cls.name}`;
+  }
+
+  const attStats = classId
+    ? (db
+        .prepare(`
+          SELECT COUNT(*) AS cnt, COUNT(DISTINCT student_id) AS studentsCnt
+          FROM attendance
+          WHERE student_id IN (SELECT id FROM students WHERE class_id = ?)
+        `)
+        .get(classId) as { cnt: number; studentsCnt: number })
+    : (db
+        .prepare(`
+          SELECT COUNT(*) AS cnt, COUNT(DISTINCT student_id) AS studentsCnt
+          FROM attendance
+        `)
+        .get() as { cnt: number; studentsCnt: number });
+
+  const ptStats = classId
+    ? (db
+        .prepare(`
+          SELECT COUNT(*) AS cnt, COALESCE(SUM(amount), 0) AS pointsSum
+          FROM point_transactions
+          WHERE student_id IN (SELECT id FROM students WHERE class_id = ?)
+            AND (source = 'attendance' OR reference_type IN ('attendance', 'attendance_adjust'))
+        `)
+        .get(classId) as { cnt: number; pointsSum: number })
+    : (db
+        .prepare(`
+          SELECT COUNT(*) AS cnt, COALESCE(SUM(amount), 0) AS pointsSum
+          FROM point_transactions
+          WHERE source = 'attendance' OR reference_type IN ('attendance', 'attendance_adjust')
+        `)
+        .get() as { cnt: number; pointsSum: number });
+
+  res.json({
+    classId: classId || null,
+    scopeLabel,
+    totalAttendanceRecords: Number(attStats?.cnt ?? 0),
+    totalStudentsWithAttendance: Number(attStats?.studentsCnt ?? 0),
+    totalPointTransactions: Number(ptStats?.cnt ?? 0),
+    totalPointsToReset: Number(ptStats?.pointsSum ?? 0),
+  });
+});
+
+adminRouter.post('/attendance/reset', (req: AuthedRequest, res) => {
+  const confirmText = String(req.body?.confirmText ?? '')
+    .trim()
+    .toUpperCase();
+  if (confirmText !== 'HAPUS') {
+    res.status(400).json({
+      error: 'Ketik HAPUS pada kolom konfirmasi untuk menghapus data absensi.',
+    });
+    return;
+  }
+
+  const classId = String(req.body?.classId ?? '').trim();
+  let scopeLabel = 'Semua Mahasiswa (Seluruh Kelas)';
+
+  if (classId) {
+    const cls = db.prepare(`SELECT id, name FROM classes WHERE id = ?`).get(classId) as
+      | { id: string; name: string }
+      | undefined;
+    if (!cls) {
+      res.status(400).json({ error: 'Kelas target tidak ditemukan.' });
+      return;
+    }
+    scopeLabel = `Kelas ${cls.name}`;
+  }
+
+  let deletedAttendanceCount = 0;
+  let deletedPointTransactionsCount = 0;
+  let affectedStudentsCount = 0;
+
+  withTransaction(() => {
+    const affectedStudentRows = classId
+      ? (db
+          .prepare(`SELECT id FROM students WHERE class_id = ?`)
+          .all(classId) as Array<{ id: string }>)
+      : (db
+          .prepare(`
+            SELECT DISTINCT student_id AS id FROM attendance
+            UNION
+            SELECT DISTINCT student_id AS id FROM point_transactions
+            WHERE source = 'attendance' OR reference_type IN ('attendance', 'attendance_adjust')
+          `)
+          .all() as Array<{ id: string }>);
+
+    const ptDeleteRes = classId
+      ? db
+          .prepare(`
+            DELETE FROM point_transactions
+            WHERE student_id IN (SELECT id FROM students WHERE class_id = ?)
+              AND (source = 'attendance' OR reference_type IN ('attendance', 'attendance_adjust'))
+          `)
+          .run(classId)
+      : db
+          .prepare(`
+            DELETE FROM point_transactions
+            WHERE source = 'attendance' OR reference_type IN ('attendance', 'attendance_adjust')
+          `)
+          .run();
+
+    const attDeleteRes = classId
+      ? db
+          .prepare(`
+            DELETE FROM attendance
+            WHERE student_id IN (SELECT id FROM students WHERE class_id = ?)
+          `)
+          .run(classId)
+      : db.prepare(`DELETE FROM attendance`).run();
+
+    deletedPointTransactionsCount = Number(ptDeleteRes.changes ?? 0);
+    deletedAttendanceCount = Number(attDeleteRes.changes ?? 0);
+
+    const validStudentIds = new Set<string>();
+    for (const row of affectedStudentRows) {
+      if (row?.id) validStudentIds.add(row.id);
+    }
+
+    for (const studentId of validStudentIds) {
+      const exists = db.prepare(`SELECT id FROM students WHERE id = ?`).get(studentId);
+      if (exists) {
+        recalculateStudentTotals(studentId);
+        affectedStudentsCount++;
+      }
+    }
+
+    createNotification(
+      req.auth!.profileId,
+      'Data Absensi Dihapus',
+      `${deletedAttendanceCount} catatan absensi dan ${deletedPointTransactionsCount} transaksi poin absensi (${scopeLabel}) telah dihapus untuk persiapan impor ulang.`,
+      'attendance'
+    );
+
+    logAudit(req.auth!.profileId, 'RESET_ATTENDANCE', 'attendance', classId || 'all', {
+      scopeLabel,
+      deletedAttendanceCount,
+      deletedPointTransactionsCount,
+      affectedStudentsCount,
+    });
+  });
+
+  res.json({
+    ok: true,
+    scopeLabel,
+    deletedAttendanceCount,
+    deletedPointTransactionsCount,
+    affectedStudentsCount,
+  });
+});
+
 function computeOfflineRuntimeStatus(
   session: { is_active: number | boolean; start_at: string; end_at: string },
   nowJakarta: string

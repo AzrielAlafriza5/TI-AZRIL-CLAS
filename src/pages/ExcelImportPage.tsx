@@ -17,6 +17,7 @@ import {
 import { TableSkeleton } from '../components/ui/Skeleton.tsx';
 import { StudentExcelImportPanel } from '../components/admin/StudentExcelImportPanel.tsx';
 import { AttendanceExcelImportPanel } from '../components/admin/AttendanceExcelImportPanel.tsx';
+import { ResetAttendanceModal } from '../components/admin/ResetAttendanceModal.tsx';
 
 interface ExcelImportPageProps {
   onToast: (type: 'success' | 'error', text: string) => void;
@@ -28,6 +29,10 @@ export function ExcelImportPage({ onToast }: ExcelImportPageProps) {
   // Status Import State
   const [statusFile, setStatusFile] = useState<File | null>(null);
   const [statusPreview, setStatusPreview] = useState<any | null>(null);
+
+  // Reset Attendance Modal State
+  const [resetModalOpen, setResetModalOpen] = useState(false);
+  const [resetNonce, setResetNonce] = useState(0);
 
   // History State
   const [history, setHistory] = useState<any[]>([]);
@@ -139,7 +144,11 @@ export function ExcelImportPage({ onToast }: ExcelImportPageProps) {
       {/* TAB 1: ATTENDANCE IMPORT (UNLIMITED WEEKS) */}
       {tab === 'attendance' && (
         <Card>
-          <AttendanceExcelImportPanel onToast={onToast} />
+          <AttendanceExcelImportPanel
+            onToast={onToast}
+            resetNonce={resetNonce}
+            onRequestReset={() => setResetModalOpen(true)}
+          />
         </Card>
       )}
 
@@ -324,6 +333,13 @@ export function ExcelImportPage({ onToast }: ExcelImportPageProps) {
           )}
         </Card>
       )}
+
+      <ResetAttendanceModal
+        open={resetModalOpen}
+        onClose={() => setResetModalOpen(false)}
+        onToast={onToast}
+        onResetSuccess={() => setResetNonce((n) => n + 1)}
+      />
     </div>
   );
 }

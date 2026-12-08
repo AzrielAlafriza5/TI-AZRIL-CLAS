@@ -33,6 +33,7 @@ import { Modal, ConfirmDialog } from '../components/ui/Modal.tsx';
 import { AttendanceStatusIndicator, StudentStatusIndicator } from '../components/ui/StatusBadge.tsx';
 import { TableSkeleton } from '../components/ui/Skeleton.tsx';
 import { AttendanceExcelImportPanel } from '../components/admin/AttendanceExcelImportPanel.tsx';
+import { ResetAttendanceModal } from '../components/admin/ResetAttendanceModal.tsx';
 import type {
   AttendanceStatus,
   AuthUser,
@@ -121,6 +122,8 @@ export function AttendancePage({ user, onToast }: AttendancePageProps) {
 
   // Admin View Mode & Offline Sessions State
   const [adminTab, setAdminTab] = useState<'offline' | 'manual' | 'import'>('offline');
+  const [resetModalOpen, setResetModalOpen] = useState(false);
+  const [resetNonce, setResetNonce] = useState(0);
   const [offlineSessions, setOfflineSessions] = useState<OfflineAttendanceSession[]>([]);
   const [offlineLoading, setOfflineLoading] = useState(true);
 
@@ -695,6 +698,14 @@ export function AttendancePage({ user, onToast }: AttendancePageProps) {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button
+              variant="outline"
+              onClick={() => setResetModalOpen(true)}
+              className="whitespace-nowrap text-[#D13447] border-[#D13447]/40 hover:bg-[#D13447]/10 hover:text-[#D13447]"
+            >
+              <Trash2 className="w-4 h-4" />
+              <span>Hapus Semua Absensi</span>
+            </Button>
+            <Button
               variant="secondary"
               onClick={() => setAdminTab('import')}
               className="whitespace-nowrap"
@@ -1076,6 +1087,8 @@ export function AttendancePage({ user, onToast }: AttendancePageProps) {
         <Card>
           <AttendanceExcelImportPanel
             onToast={onToast}
+            resetNonce={resetNonce}
+            onRequestReset={() => setResetModalOpen(true)}
             onImportComplete={() => {
               loadAttendance();
               loadOfflineSessions();
@@ -1348,6 +1361,17 @@ export function AttendancePage({ user, onToast }: AttendancePageProps) {
         loading={sessionSubmitting}
         onConfirm={handleDeleteOfflineSession}
         onCancel={() => setDeleteTarget(null)}
+      />
+
+      <ResetAttendanceModal
+        open={resetModalOpen}
+        onClose={() => setResetModalOpen(false)}
+        onToast={onToast}
+        onResetSuccess={() => {
+          loadAttendance();
+          loadOfflineSessions();
+          setResetNonce((n) => n + 1);
+        }}
       />
     </div>
   );
