@@ -423,7 +423,44 @@ export async function renderWrappedSlideDataUrl(
 
     ctx.font = '800 144px "Plus Jakarta Sans", system-ui, sans-serif';
     ctx.fillStyle = '#2D6818';
-    ctx.fillText(`${snapshot.points.totalPoints.toLocaleString('id-ID')}`, 100, y + 138);
+    const hasTop5Badge = Boolean(snapshot.points.everTop5 && snapshot.points.bestRankEver);
+    if (hasTop5Badge) {
+      ctx.fillText(`${snapshot.points.totalPoints.toLocaleString('id-ID')}`, 100, y + 138, 490);
+    } else {
+      ctx.fillText(`${snapshot.points.totalPoints.toLocaleString('id-ID')}`, 100, y + 138);
+    }
+
+    if (snapshot.points.everTop5 && snapshot.points.bestRankEver) {
+      const badgeW = 360;
+      const badgeH = 118;
+      const badgeX = W - 100 - badgeW;
+      const badgeY = y + 36;
+      ctx.fillStyle = '#171A17';
+      drawRoundedRect(ctx, badgeX, badgeY, badgeW, badgeH, 22);
+      ctx.fill();
+      ctx.strokeStyle = '#E5C15E';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.font = '700 15px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.fillStyle = '#E5C15E';
+      ctx.fillText('PERNAH 5 BESAR LEADERBOARD', badgeX + badgeW / 2, badgeY + 34);
+
+      ctx.font = '800 34px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText(
+        `Terbaik #${snapshot.points.bestRankEver} / ${snapshot.points.bestRankTotal ?? ''}`,
+        badgeX + badgeW / 2,
+        badgeY + 74
+      );
+
+      ctx.font = '500 15px "Inter", system-ui, sans-serif';
+      ctx.fillStyle = '#DCECB8';
+      const scopeSub = snapshot.points.bestRankScopeLabel ?? 'Leaderboard';
+      ctx.fillText(scopeSub.slice(0, 30), badgeX + badgeW / 2, badgeY + 100);
+      ctx.textAlign = 'left';
+    }
 
     ctx.font = '600 26px "Plus Jakarta Sans", system-ui, sans-serif';
     ctx.fillStyle = '#4E5849';

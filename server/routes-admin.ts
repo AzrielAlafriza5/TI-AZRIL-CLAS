@@ -37,6 +37,7 @@ import {
   buildWrappedSnapshotForStudent,
   computeSemesterTitlesForCohort,
 } from './wrapped.ts';
+import { buildAdminWrappedSnapshot } from './admin-wrapped.ts';
 import type { AttendanceStatus, StudentStatus } from '../src/types/index.ts';
 
 export const adminRouter = Router();
@@ -3327,6 +3328,15 @@ adminRouter.patch('/wrapped/:id/status', (req: AuthedRequest, res) => {
   });
 
   res.json({ ok: true, is_active: Boolean(isActive) });
+});
+
+adminRouter.get('/wrapped/admin-summary', (req: AuthedRequest, res) => {
+  const snapshot = buildAdminWrappedSnapshot(req.auth!.profileId);
+  if (!snapshot) {
+    res.status(404).json({ error: 'Profil administrator tidak ditemukan.' });
+    return;
+  }
+  res.json({ snapshot });
 });
 
 adminRouter.get('/wrapped/:id/preview', (req, res) => {

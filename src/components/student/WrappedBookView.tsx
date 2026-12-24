@@ -9,6 +9,7 @@ import {
   Download,
   BookOpen,
   Award,
+  Trophy,
   Check,
   Loader2,
   RotateCcw,
@@ -448,13 +449,35 @@ export function WrappedBookView({
                     {snapshot.points.headline}
                   </h2>
 
-                  <div className="flex items-baseline gap-4 flex-wrap">
-                    <span className="font-display text-5xl tablet:text-6xl font-extrabold text-[#2D6818] tabular-nums leading-none">
-                      {snapshot.points.totalPoints.toLocaleString('id-ID')}
-                    </span>
-                    <span className="text-sm text-[#4E5849]">
-                      Poin Akademik · Andalan: {snapshot.points.topSourceLabel}
-                    </span>
+                  <div className="flex items-center justify-between gap-4 flex-wrap">
+                    <div className="flex items-baseline gap-4 flex-wrap">
+                      <span className="font-display text-5xl tablet:text-6xl font-extrabold text-[#2D6818] tabular-nums leading-none">
+                        {snapshot.points.totalPoints.toLocaleString('id-ID')}
+                      </span>
+                      <span className="text-sm text-[#4E5849]">
+                        Poin Akademik · Andalan: {snapshot.points.topSourceLabel}
+                      </span>
+                    </div>
+
+                    {snapshot.points.everTop5 && snapshot.points.bestRankEver && (
+                      <div className="px-3.5 py-2.5 rounded-2xl bg-[#171A17] border border-[#E5C15E]/70 text-white flex items-center gap-3 tabular-nums">
+                        <div className="w-8 h-8 rounded-xl bg-[#E5C15E]/15 text-[#E5C15E] flex items-center justify-center shrink-0">
+                          <Trophy className="w-4 h-4" />
+                        </div>
+                        <div className="leading-tight">
+                          <div className="text-[10px] font-display font-bold tracking-wider uppercase text-[#E5C15E]">
+                            Pernah 5 Besar Leaderboard
+                          </div>
+                          <div className="text-xs tablet:text-sm font-display font-bold text-white mt-0.5">
+                            Terbaik #{snapshot.points.bestRankEver}
+                            {snapshot.points.bestRankTotal ? ` / ${snapshot.points.bestRankTotal}` : ''}{' '}
+                            <span className="font-normal text-[#DCECB8]/85 text-[11px]">
+                              · {snapshot.points.bestRankScopeLabel ?? 'Leaderboard'}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-2 gap-3 tabular-nums">

@@ -48,8 +48,9 @@ import { StudentExcelImportPanel } from '../components/admin/StudentExcelImportP
 import { DataExportModal } from '../components/admin/DataExportModal.tsx';
 import { WrappedAdminModal } from '../components/admin/WrappedAdminModal.tsx';
 import { WrappedBookView } from '../components/student/WrappedBookView.tsx';
+import { AdminWrappedBookView } from '../components/admin/AdminWrappedBookView.tsx';
 import type { NavRoute } from '../components/layout/AppShell.tsx';
-import type { WrappedSnapshotData } from '../types/index.ts';
+import type { AdminWrappedSnapshotData, WrappedSnapshotData } from '../types/index.ts';
 
 interface AdminDashboardProps {
   onNavigate: (route: NavRoute) => void;
@@ -76,6 +77,23 @@ export function AdminDashboard({ onNavigate, onSelectStudent, onToast }: AdminDa
   const [exportOpen, setExportOpen] = useState(false);
   const [wrappedOpen, setWrappedOpen] = useState(false);
   const [previewWrapped, setPreviewWrapped] = useState<WrappedSnapshotData | null>(null);
+  const [adminWrappedSnapshot, setAdminWrappedSnapshot] =
+    useState<AdminWrappedSnapshotData | null>(null);
+  const [adminWrappedLoading, setAdminWrappedLoading] = useState(false);
+
+  const handleOpenAdminWrapped = async () => {
+    setAdminWrappedLoading(true);
+    try {
+      const res = await apiFetch<{ snapshot: AdminWrappedSnapshotData }>(
+        '/api/admin/wrapped/admin-summary'
+      );
+      setAdminWrappedSnapshot(res.snapshot);
+    } catch (err: any) {
+      onToast?.('error', err?.message || 'Gagal memuat Wrapped Admin.');
+    } finally {
+      setAdminWrappedLoading(false);
+    }
+  };
 
   const loadSideLists = () => {
     apiFetch<{ logs: any[] }>('/api/admin/audit-logs?limit=6')
@@ -278,6 +296,15 @@ export function AdminDashboard({ onNavigate, onSelectStudent, onToast }: AdminDa
                   >
                     <Download className="w-4 h-4 text-[#B5D45D]" />
                     <span>Ekspor Data</span>
+                  </Button>
+                  <Button
+                    variant="outline"
+                    disabled={adminWrappedLoading}
+                    onClick={handleOpenAdminWrapped}
+                    className="!bg-[#232822] !border-[#E5C15E]/45 !text-[#FFF6D8] hover:!border-[#E5C15E]"
+                  >
+                    <BookOpen className="w-4 h-4 text-[#E5C15E]" />
+                    <span>{adminWrappedLoading ? 'Membuka...' : 'Wrapped Admin'}</span>
                   </Button>
                   <Button
                     variant="outline"
@@ -820,6 +847,7 @@ export function AdminDashboard({ onNavigate, onSelectStudent, onToast }: AdminDa
         classes={classes}
         onToast={onToast}
         onPreviewSnapshot={(snap) => setPreviewWrapped(snap)}
+        onOpenAdminWrapped={handleOpenAdminWrapped}
       />
 
       <WrappedBookView
@@ -828,6 +856,13 @@ export function AdminDashboard({ onNavigate, onSelectStudent, onToast }: AdminDa
         onClose={() => setPreviewWrapped(null)}
         onToast={onToast}
         isPreview
+      />
+
+      <AdminWrappedBookView
+        open={Boolean(adminWrappedSnapshot)}
+        snapshot={adminWrappedSnapshot}
+        onClose={() => setAdminWrappedSnapshot(null)}
+        onToast={onToast}
       />
     </div>
   );

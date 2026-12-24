@@ -12,6 +12,7 @@ interface WrappedAdminModalProps {
   classes: Array<{ id: string; name: string; study_program_id: string }>;
   onToast?: (type: 'success' | 'error', text: string) => void;
   onPreviewSnapshot: (snapshot: WrappedSnapshotData) => void;
+  onOpenAdminWrapped?: () => void;
 }
 
 export function WrappedAdminModal({
@@ -21,6 +22,7 @@ export function WrappedAdminModal({
   classes,
   onToast,
   onPreviewSnapshot,
+  onOpenAdminWrapped,
 }: WrappedAdminModalProps) {
   const [editions, setEditions] = useState<WrappedEditionSummary[]>([]);
   const [loading, setLoading] = useState(false);
@@ -153,9 +155,26 @@ export function WrappedAdminModal({
         onClose={onClose}
         maxWidthClass="max-w-3xl"
         footer={
-          <Button type="button" variant="outline" onClick={onClose}>
-            Tutup
-          </Button>
+          <div className="w-full flex flex-wrap items-center justify-between gap-2">
+            {onOpenAdminWrapped ? (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  onClose();
+                  onOpenAdminWrapped();
+                }}
+              >
+                <BookOpen className="w-4 h-4" />
+                <span>Buka Wrapped Saya (Admin)</span>
+              </Button>
+            ) : (
+              <span />
+            )}
+            <Button type="button" variant="outline" onClick={onClose}>
+              Tutup
+            </Button>
+          </div>
         }
       >
         <div className="space-y-6">

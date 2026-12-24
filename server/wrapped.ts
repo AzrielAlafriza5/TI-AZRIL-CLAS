@@ -62,6 +62,12 @@ export interface WrappedSnapshotData {
     classTotal: number;
     programRank: number;
     programTotal: number;
+    everTop5?: boolean;
+    bestRankEver?: number | null;
+    bestRankTotal?: number | null;
+    bestRankScopeLabel?: string | null;
+    bestRankDate?: string | null;
+    bestRankIsCurrent?: boolean;
     headline: string;
     message: string;
   };
@@ -627,6 +633,174 @@ function computeRankFromList(
   return { rank: idx >= 0 ? idx + 1 : 0, total: rows.length };
 }
 
+export interface HistoricalTop5Result {
+  everTop5: boolean;
+  bestRankEver: number | null;
+  bestRankTotal: number | null;
+  bestRankScopeLabel: string | null;
+  bestRankDate: string | null;
+  bestRankIsCurrent: boolean;
+}
+
+function formatIndonesianShortDate(isoDate: string): string {
+  const parts = isoDate.split('-').map(Number);
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return isoDate;
+  const [y, m, d] = parts;
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const mLabel = months[m - 1];
+  if (!mLabel) return isoDate;
+  return `${d} ${mLabel} ${y}`;
+}
+
+/**
+ * Menelusuri riwayat harian point_transactions serta peringkat terkini
+ * untuk mengetahui secara jujur apakah mahasiswa pernah menembus 5 besar leaderboard
+ * (Kelas, Prodi, atau Semua Kelas) dengan minimal 5 peserta di cakupan tersebut.
+ */
+export function computeHistoricalTop5Leaderboard(
+  studentId: string,
+  classId: string,
+  studyProgramId: string,
+  className: string,
+  studyProgramName: string,
+  targetDb: DatabaseSync = db
+): HistoricalTop5Result {
+  const allStudents = targetDb
+    .prepare(`SELECT id, full_name, class_id, study_program_id, total_points FROM students`)
+    .all() as Array<{
+    id: string;
+    full_name: string;
+    class_id: string;
+    study_program_id: string;
+    total_points: number;
+  }>;
+
+  const none: HistoricalTop5Result = {
+    everTop5: false,
+    bestRankEver: null,
+    bestRankTotal: null,
+    bestRankScopeLabel: null,
+    bestRankDate: null,
+    bestRankIsCurrent: false,
+  };
+
+  const me = allStudents.find((s) => s.id === studentId);
+  if (!me) return none;
+
+  const scopes = [
+    {
+      label: 'Semua Kelas',
+      priority: 3,
+      peers: allStudents,
+    },
+    {
+      label: `Prodi ${studyProgramName}`,
+      priority: 2,
+      peers: allStudents.filter((s) => s.study_program_id === studyProgramId),
+    },
+    {
+      label: `Kelas ${className}`,
+      priority: 1,
+      peers: allStudents.filter((s) => s.class_id === classId),
+    },
+  ].filter((sc) => sc.peers.length >= 5);
+
+  if (scopes.length === 0) return none;
+
+  type BestRankCandidate = {
+    rank: number;
+    total: number;
+    scopeLabel: string;
+    scopePriority: number;
+    date: string | null;
+    isCurrent: boolean;
+  };
+  const bestHolder: { value: BestRankCandidate | null } = { value: null };
+
+  const consider = (
+    rank: number,
+    total: number,
+    scopeLabel: string,
+    scopePriority: number,
+    date: string | null,
+    isCurrent: boolean
+  ) => {
+    if (rank <= 0 || rank > 5 || total < 5) return;
+    const currentBest = bestHolder.value;
+    if (
+      !currentBest ||
+      rank < currentBest.rank ||
+      (rank === currentBest.rank && scopePriority > currentBest.scopePriority) ||
+      (rank === currentBest.rank &&
+        scopePriority === currentBest.scopePriority &&
+        isCurrent &&
+        !currentBest.isCurrent)
+    ) {
+      bestHolder.value = { rank, total, scopeLabel, scopePriority, date, isCurrent };
+    }
+  };
+
+  // 1. Cek riwayat harian berdasarkan akumulasi point_transactions
+  const txRows = targetDb
+    .prepare(`
+      SELECT student_id, date(created_at) AS tx_date, SUM(amount) AS day_amount
+      FROM point_transactions
+      GROUP BY student_id, date(created_at)
+      ORDER BY tx_date ASC
+    `)
+    .all() as Array<{ student_id: string; tx_date: string; day_amount: number }>;
+
+  const running = new Map<string, number>();
+  for (const s of allStudents) running.set(s.id, 0);
+
+  let i = 0;
+  while (i < txRows.length) {
+    const day = txRows[i].tx_date;
+    while (i < txRows.length && txRows[i].tx_date === day) {
+      const row = txRows[i];
+      running.set(row.student_id, (running.get(row.student_id) ?? 0) + Number(row.day_amount ?? 0));
+      i++;
+    }
+
+    const myPts = running.get(studentId) ?? 0;
+    if (myPts <= 0) continue;
+
+    for (const sc of scopes) {
+      const sorted = [...sc.peers].sort((a, b) => {
+        const diff = (running.get(b.id) ?? 0) - (running.get(a.id) ?? 0);
+        if (diff !== 0) return diff;
+        return a.full_name.localeCompare(b.full_name);
+      });
+      const rank = sorted.findIndex((p) => p.id === studentId) + 1;
+      consider(rank, sorted.length, sc.label, sc.priority, day, false);
+    }
+  }
+
+  // 2. Cek peringkat saat ini (live total_points di tabel students)
+  if (Number(me.total_points ?? 0) > 0) {
+    for (const sc of scopes) {
+      const sorted = [...sc.peers].sort((a, b) => {
+        const diff = Number(b.total_points ?? 0) - Number(a.total_points ?? 0);
+        if (diff !== 0) return diff;
+        return a.full_name.localeCompare(b.full_name);
+      });
+      const rank = sorted.findIndex((p) => p.id === studentId) + 1;
+      consider(rank, sorted.length, sc.label, sc.priority, null, true);
+    }
+  }
+
+  const best = bestHolder.value;
+  if (!best) return none;
+  return {
+    everTop5: true,
+    bestRankEver: best.rank,
+    bestRankTotal: best.total,
+    bestRankScopeLabel: best.scopeLabel,
+    bestRankDate: best.date,
+    bestRankIsCurrent: best.isCurrent,
+  };
+}
+
 export function buildWrappedSnapshotForStudent(
   studentId: string,
   meta: {
@@ -811,6 +985,13 @@ export function buildWrappedSnapshotForStudent(
 
   const { rank: classRank, total: classTotal } = computeRankFromList(classPeers, studentId);
   const { rank: programRank, total: programTotal } = computeRankFromList(programPeers, studentId);
+  const top5History = computeHistoricalTop5Leaderboard(
+    studentId,
+    student.class_id,
+    student.study_program_id,
+    String(student.class_name),
+    String(student.study_program_name)
+  );
 
   const totalPoints = Number(student.total_points ?? 0);
   let ptsHeadline = 'Poin Akademik yang Terus Bertumbuh';
@@ -821,6 +1002,14 @@ export function buildWrappedSnapshotForStudent(
   } else if (classRank > 0 && classRank <= 3 && classTotal >= 3) {
     ptsHeadline = `Podium Top 3 Kelas (${student.class_name})!`;
     ptsMessage = `Kamu berdiri di peringkat #${classRank} dari ${classTotal} mahasiswa dengan ${totalPoints.toLocaleString('id-ID')} poin akademik. Kerja kerasmu benar-benar terlihat!`;
+  } else if (top5History.everTop5 && top5History.bestRankEver !== null) {
+    const scopeTxt = top5History.bestRankScopeLabel ?? 'Leaderboard';
+    const whenTxt =
+      !top5History.bestRankIsCurrent && top5History.bestRankDate
+        ? ` pada ${formatIndonesianShortDate(top5History.bestRankDate)}`
+        : '';
+    ptsHeadline = 'Pernah Menembus 5 Besar Leaderboard!';
+    ptsMessage = `Hebat! Kamu ${top5History.bestRankIsCurrent ? 'berada' : 'pernah berada'} di peringkat #${top5History.bestRankEver} dari ${top5History.bestRankTotal} mahasiswa di ${scopeTxt}${whenTxt} dengan akumulasi ${totalPoints.toLocaleString('id-ID')} poin.`;
   } else if (classRank > 0 && classTotal > 0 && classRank <= Math.ceil(classTotal / 3)) {
     ptsHeadline = 'Menonjol di Jajaran Teratas!';
     ptsMessage = `Peringkat #${classRank} di kelasmu dengan sumber poin terbesar dari ${topSourceLabel}. Pertahankan momentum terbaik ini!`;
@@ -892,6 +1081,27 @@ export function buildWrappedSnapshotForStudent(
       description: `Berhasil menembus tiga besar di kelas ${student.class_name}.`,
       metric: `#${classRank} / ${classTotal}`,
     });
+  }
+
+  if (top5History.everTop5 && top5History.bestRankEver !== null) {
+    const scopeTxt = top5History.bestRankScopeLabel ?? 'Leaderboard';
+    const isSameCurrentClassHonor =
+      top5History.bestRankIsCurrent &&
+      scopeTxt === `Kelas ${student.class_name}` &&
+      classRank > 0 &&
+      classRank <= 3;
+    if (!isSameCurrentClassHonor) {
+      const dateNote =
+        !top5History.bestRankIsCurrent && top5History.bestRankDate
+          ? ` (${formatIndonesianShortDate(top5History.bestRankDate)})`
+          : '';
+      honors.push({
+        id: 'ever-top-5',
+        title: 'Pernah 5 Besar Leaderboard',
+        description: `Tercatat menembus 5 besar di ${scopeTxt}${dateNote}.`,
+        metric: `Terbaik #${top5History.bestRankEver} / ${top5History.bestRankTotal}`,
+      });
+    }
   }
 
   if (attTotal > 0 && attRate >= 90) {
@@ -1009,6 +1219,12 @@ export function buildWrappedSnapshotForStudent(
       classTotal,
       programRank,
       programTotal,
+      everTop5: top5History.everTop5,
+      bestRankEver: top5History.bestRankEver,
+      bestRankTotal: top5History.bestRankTotal,
+      bestRankScopeLabel: top5History.bestRankScopeLabel,
+      bestRankDate: top5History.bestRankDate,
+      bestRankIsCurrent: top5History.bestRankIsCurrent,
       headline: ptsHeadline,
       message: ptsMessage,
     },

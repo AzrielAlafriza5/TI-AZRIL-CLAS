@@ -372,6 +372,12 @@ export interface WrappedSnapshotData {
     classTotal: number;
     programRank: number;
     programTotal: number;
+    everTop5?: boolean;
+    bestRankEver?: number | null;
+    bestRankTotal?: number | null;
+    bestRankScopeLabel?: string | null;
+    bestRankDate?: string | null;
+    bestRankIsCurrent?: boolean;
     headline: string;
     message: string;
   };
@@ -410,3 +416,83 @@ export interface WrappedEditionSummary {
   published_at: string;
 }
 
+export type AdminWrappedTitleId =
+  | 'arsitek_kelas'
+  | 'penilai_berdedikasi'
+  | 'penggerak_semangat'
+  | 'penjaga_ritme'
+  | 'nakhoda_pembelajaran';
+
+export interface AdminWrappedSnapshotData {
+  editionTitle: string;
+  periodLabel: string;
+  generatedAt: string;
+  admin: {
+    id: string;
+    fullName: string;
+    username: string;
+  };
+  overview: {
+    totalPrograms: number;
+    totalClasses: number;
+    totalStudents: number;
+    statusHijau: number;
+    statusNetral: number;
+    statusMerah: number;
+    headline: string;
+    message: string;
+  };
+  attendance: {
+    totalRecords: number;
+    hadir: number;
+    izin: number;
+    sakit: number;
+    alpha: number;
+    rate: number;
+    meetingsRecorded: number;
+    offlineSessionsCount: number;
+    topClassName: string | null;
+    topClassRate: number | null;
+    headline: string;
+    message: string;
+  };
+  assignments: {
+    totalAssignments: number;
+    totalSubmissions: number;
+    gradedSubmissions: number;
+    gradingRate: number;
+    avgScore: number | null;
+    popularAssignmentTitle: string | null;
+    popularAssignmentCount: number;
+    headline: string;
+    message: string;
+  };
+  engagement: {
+    totalPointsAwarded: number;
+    pointsFromAttendance: number;
+    pointsFromAssignments: number;
+    pointsFromActivity: number;
+    pointsFromBonus: number;
+    totalMaterials: number;
+    materialsCompleted: number;
+    topStudentName: string | null;
+    topStudentClass: string | null;
+    topStudentPoints: number;
+    headline: string;
+    message: string;
+  };
+  operations: {
+    totalLoginDays: number;
+    bestStudentStreak: number;
+    bestStreakStudentName: string | null;
+    excelImportsCount: number;
+    wrappedEditionsPublished: number;
+    wrappedTotalOpened: number;
+    auditActionsCount: number;
+    headline: string;
+    message: string;
+  };
+  honors: WrappedHonorItem[];
+  closingQuote: string;
+  semesterTitle: WrappedSemesterTitle;
+}
