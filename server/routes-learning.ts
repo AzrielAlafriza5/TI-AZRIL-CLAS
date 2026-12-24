@@ -1534,3 +1534,86 @@ learningRouter.get('/exp/overview', requireAdmin, (_req, res) => {
   res.json({ students, recentExp, levels: settings.levels, expConfig: settings.exp });
 });
 
+// ---------------------------------------------------------------------------
+// STUDENT WRAPPED (FLOATING RECAP BOOK)
+// ---------------------------------------------------------------------------
+learningRouter.get('/student/wrapped/latest', (req: AuthedRequest, res) => {
+  if (req.auth!.role !== 'student' || !req.auth!.studentId) {
+    res.json({ available: false, wrapped: null });
+    return;
+  }
+
+  const row = db
+    .prepare(`
+      SELECT ws.id AS snapshot_id,
+             ws.edition_id,
+             ws.snapshot_json,
+             ws.opened_at,
+             e.title,
+             e.period_label,
+             e.published_at
+      FROM wrapped_student_snapshots ws
+      JOIN wrapped_editions e ON e.id = ws.edition_id
+      WHERE ws.student_id = ? AND e.is_active = 1
+      ORDER BY e.published_at DESC
+      LIMIT 1
+    `)
+    .get(req.auth!.studentId) as
+    | {
+        snapshot_id: string;
+        edition_id: string;
+        snapshot_json: string;
+        opened_at: string | null;
+        title: string;
+        period_label: string;
+        published_at: string;
+      }
+    | undefined;
+
+  if (!row) {
+    res.json({ available: false, wrapped: null });
+    return;
+  }
+
+  res.json({
+    available: true,
+    wrapped: {
+      snapshotId: String(row.snapshot_id),
+      editionId: String(row.edition_id),
+      title: String(row.title),
+      periodLabel: String(row.period_label ?? ''),
+      publishedAt: String(row.published_at),
+      openedAt: row.opened_at ? String(row.opened_at) : null,
+      snapshot: JSON.parse(row.snapshot_json),
+    },
+  });
+});
+
+learningRouter.post('/student/wrapped/:editionId/opened', (req: AuthedRequest, res) => {
+  if (req.auth!.role !== 'student' || !req.auth!.studentId) {
+    res.status(403).json({ error: 'Hanya tersedia untuk akun mahasiswa.' });
+    return;
+  }
+
+  const editionId = String(req.params.editionId ?? '').trim();
+  const row = db
+    .prepare(`
+      SELECT id, opened_at FROM wrapped_student_snapshots
+      WHERE edition_id = ? AND student_id = ?
+    `)
+    .get(editionId, req.auth!.studentId) as { id: string; opened_at: string | null } | undefined;
+
+  if (!row) {
+    res.status(404).json({ error: 'Buku Wrapped tidak ditemukan.' });
+    return;
+  }
+
+  const now = row.opened_at ?? getJakartaDateTimeString();
+  if (!row.opened_at) {
+    db.prepare(`UPDATE wrapped_student_snapshots SET opened_at = ? WHERE id = ?`).run(now, row.id);
+  }
+
+  res.json({ ok: true, openedAt: now });
+});
+
+

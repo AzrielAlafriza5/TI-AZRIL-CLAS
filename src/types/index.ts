@@ -294,3 +294,119 @@ export interface ClassAssignmentMatrixResponse {
   students: ClassMatrixStudent[];
   submissions: ClassMatrixSubmission[];
 }
+
+export interface WrappedHonorItem {
+  id: string;
+  title: string;
+  description: string;
+  metric: string;
+}
+
+export type WrappedTitleId =
+  | 'kilat_deadline'
+  | 'arsitek_pengetahuan'
+  | 'benteng_pantang_runtuh'
+  | 'penjaga_konsistensi'
+  | 'penggerak_kolaborasi'
+  | 'ksatria_detik_terakhir'
+  | 'penjelajah_bertumbuh';
+
+export interface WrappedSemesterTitle {
+  id: WrappedTitleId;
+  name: string;
+  familiarName: string;
+  familiarMeaning: string;
+  stampTopText: string;
+  stampBottomText: string;
+  reasonText: string;
+  encouragement: string;
+  standoutScore: number;
+  highlightMetric: string;
+}
+
+export interface WrappedSnapshotData {
+  editionTitle: string;
+  periodLabel: string;
+  adminMessage: string;
+  publishedByName: string;
+  publishedAt: string;
+  student: {
+    id: string;
+    nim: string;
+    fullName: string;
+    className: string;
+    studyProgramName: string;
+    status: string;
+  };
+  attendance: {
+    hadir: number;
+    izin: number;
+    sakit: number;
+    alpha: number;
+    total: number;
+    rate: number;
+    bestMeetingStreak: number;
+    headline: string;
+    message: string;
+  };
+  assignments: {
+    totalAssigned: number;
+    submitted: number;
+    onTime: number;
+    graded: number;
+    completionRate: number;
+    avgScore: number | null;
+    bestScore: number | null;
+    bestAssignmentTitle: string | null;
+    headline: string;
+    message: string;
+  };
+  points: {
+    totalPoints: number;
+    fromAttendance: number;
+    fromAssignments: number;
+    fromActivity: number;
+    fromBonus: number;
+    topSourceLabel: string;
+    classRank: number;
+    classTotal: number;
+    programRank: number;
+    programTotal: number;
+    headline: string;
+    message: string;
+  };
+  growth: {
+    totalExp: number;
+    currentLevel: number;
+    levelTitle: string;
+    currentStreak: number;
+    bestStreak: number;
+    totalLoginDays: number;
+    achievementsCount: number;
+    achievements: string[];
+    materialsCompleted: number;
+    materialsTotal: number;
+    materialsPercent: number;
+    headline: string;
+    message: string;
+  };
+  honors: WrappedHonorItem[];
+  closingQuote: string;
+  semesterTitle?: WrappedSemesterTitle;
+}
+
+export interface WrappedEditionSummary {
+  id: string;
+  title: string;
+  period_label: string;
+  admin_message: string;
+  scope_type: 'all' | 'study_program' | 'class';
+  scope_target_id: string | null;
+  scope_label: string;
+  student_count: number;
+  opened_count: number;
+  is_active: boolean;
+  published_by_name: string;
+  published_at: string;
+}
+

@@ -358,6 +358,32 @@ export function initDatabase(): void {
       details TEXT NOT NULL DEFAULT '{}',
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    -- 23. wrapped_editions (admin-published personal recap books)
+    CREATE TABLE IF NOT EXISTS wrapped_editions (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      period_label TEXT NOT NULL DEFAULT '',
+      admin_message TEXT NOT NULL DEFAULT '',
+      scope_type TEXT NOT NULL DEFAULT 'all' CHECK (scope_type IN ('all', 'study_program', 'class')),
+      scope_target_id TEXT,
+      scope_label TEXT NOT NULL DEFAULT 'Semua Mahasiswa',
+      student_count INTEGER NOT NULL DEFAULT 0,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      published_by TEXT NOT NULL REFERENCES profiles(id),
+      published_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    -- 24. wrapped_student_snapshots (personalized frozen metrics per student per edition)
+    CREATE TABLE IF NOT EXISTS wrapped_student_snapshots (
+      id TEXT PRIMARY KEY,
+      edition_id TEXT NOT NULL REFERENCES wrapped_editions(id) ON DELETE CASCADE,
+      student_id TEXT NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+      snapshot_json TEXT NOT NULL,
+      opened_at TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE (edition_id, student_id)
+    );
   `);
 
   // Safe migration if excel_import_history was created before 'students' import_type was added

@@ -22,7 +22,10 @@ import {
   MaterialStatusIndicator,
 } from '../components/ui/StatusBadge.tsx';
 import { KpiGridSkeleton, HeroSkeleton } from '../components/ui/Skeleton.tsx';
+import { FloatingWrappedBook } from '../components/student/FloatingWrappedBook.tsx';
+import { WrappedBookView } from '../components/student/WrappedBookView.tsx';
 import type { NavRoute } from '../components/layout/AppShell.tsx';
+import type { WrappedSnapshotData } from '../types/index.ts';
 
 interface StudentDashboardProps {
   onNavigate: (route: NavRoute) => void;
@@ -33,15 +36,51 @@ export function StudentDashboard({ onNavigate, onToast }: StudentDashboardProps)
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [checkingInId, setCheckingInId] = useState<string | null>(null);
+  const [wrappedPayload, setWrappedPayload] = useState<{
+    editionId: string;
+    title: string;
+    openedAt: string | null;
+    snapshot: WrappedSnapshotData;
+  } | null>(null);
+  const [wrappedOpen, setWrappedOpen] = useState(false);
 
   const loadDashboard = async () => {
     try {
-      const res = await apiFetch('/api/student/dashboard');
+      const [res, wrappedRes] = await Promise.all([
+        apiFetch('/api/student/dashboard'),
+        apiFetch<{
+          available: boolean;
+          wrapped: {
+            editionId: string;
+            title: string;
+            openedAt: string | null;
+            snapshot: WrappedSnapshotData;
+          } | null;
+        }>('/api/student/wrapped/latest').catch(() => ({ available: false, wrapped: null })),
+      ]);
       setData(res);
+      setWrappedPayload(wrappedRes.available ? wrappedRes.wrapped : null);
     } catch {
       // ignore
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleOpenWrapped = () => {
+    if (!wrappedPayload) return;
+    setWrappedOpen(true);
+    if (!wrappedPayload.openedAt) {
+      apiFetch<{ ok: boolean; openedAt: string }>(
+        `/api/student/wrapped/${wrappedPayload.editionId}/opened`,
+        { method: 'POST' }
+      )
+        .then((res) => {
+          setWrappedPayload((prev) =>
+            prev ? { ...prev, openedAt: res.openedAt } : prev
+          );
+        })
+        .catch(() => {});
     }
   };
 
@@ -461,6 +500,23 @@ export function StudentDashboard({ onNavigate, onToast }: StudentDashboardProps)
           )}
         </Card>
       </div>
+
+      {/* Floating Hardcover Wrapped Book */}
+      {wrappedPayload && (
+        <FloatingWrappedBook
+          title={wrappedPayload.title}
+          isNew={!wrappedPayload.openedAt}
+          onOpen={handleOpenWrapped}
+        />
+      )}
+
+      {/* Full-Screen Interactive Wrapped Flipbook */}
+      <WrappedBookView
+        open={wrappedOpen}
+        snapshot={wrappedPayload?.snapshot ?? null}
+        onClose={() => setWrappedOpen(false)}
+        onToast={onToast}
+      />
     </div>
   );
 }

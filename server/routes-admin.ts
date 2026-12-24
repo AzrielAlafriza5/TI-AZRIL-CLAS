@@ -33,6 +33,10 @@ import {
   normalizeExportFilters,
   queryExportDatasets,
 } from './export-data.ts';
+import {
+  buildWrappedSnapshotForStudent,
+  computeSemesterTitlesForCohort,
+} from './wrapped.ts';
 import type { AttendanceStatus, StudentStatus } from '../src/types/index.ts';
 
 export const adminRouter = Router();
@@ -3118,3 +3122,286 @@ adminRouter.get('/assignments/class-matrix', (req, res) => {
     submissions,
   });
 });
+
+// ---------------------------------------------------------------------------
+// WRAPPED (PERSONAL STUDENT RECAP BOOK — ADMIN PUBLISH & MANAGEMENT)
+// ---------------------------------------------------------------------------
+adminRouter.get('/wrapped', (_req, res) => {
+  const editions = db
+    .prepare(`
+      SELECT e.*,
+             p.full_name AS published_by_name,
+             (SELECT COUNT(*) FROM wrapped_student_snapshots ws WHERE ws.edition_id = e.id AND ws.opened_at IS NOT NULL) AS opened_count
+      FROM wrapped_editions e
+      LEFT JOIN profiles p ON p.id = e.published_by
+      ORDER BY e.published_at DESC
+      LIMIT 30
+    `)
+    .all() as Array<Record<string, any>>;
+
+  const totalStudentsRow = db
+    .prepare(`SELECT COUNT(*) AS cnt FROM students`)
+    .get() as { cnt: number };
+
+  res.json({
+    editions: editions.map((e) => ({
+      id: String(e.id),
+      title: String(e.title),
+      period_label: String(e.period_label ?? ''),
+      admin_message: String(e.admin_message ?? ''),
+      scope_type: String(e.scope_type),
+      scope_target_id: e.scope_target_id ? String(e.scope_target_id) : null,
+      scope_label: String(e.scope_label),
+      student_count: Number(e.student_count ?? 0),
+      opened_count: Number(e.opened_count ?? 0),
+      is_active: Boolean(e.is_active),
+      published_by_name: String(e.published_by_name ?? 'Administrator'),
+      published_at: String(e.published_at),
+    })),
+    totalStudents: Number(totalStudentsRow?.cnt ?? 0),
+  });
+});
+
+adminRouter.post('/wrapped/publish', (req: AuthedRequest, res) => {
+  const rawTitle = String(req.body?.title ?? '').trim();
+  const title = rawTitle || `Wrapped IT AZRIL CLAS ${new Date().getFullYear()}`;
+  const periodLabel = String(req.body?.periodLabel ?? '').trim().slice(0, 80);
+  const adminMessage = String(req.body?.adminMessage ?? '').trim().slice(0, 600);
+  const rawScopeType = String(req.body?.scopeType ?? 'all').trim();
+  const scopeType: 'all' | 'study_program' | 'class' =
+    rawScopeType === 'study_program' || rawScopeType === 'class' ? rawScopeType : 'all';
+  const scopeTargetId = String(req.body?.scopeTargetId ?? '').trim() || null;
+
+  if (title.length > 120) {
+    res.status(400).json({ error: 'Judul Wrapped maksimal 120 karakter.' });
+    return;
+  }
+
+  let scopeLabel = 'Semua Mahasiswa';
+  let targetStudents: Array<{ id: string; profile_id: string }> = [];
+
+  if (scopeType === 'study_program') {
+    if (!scopeTargetId) {
+      res.status(400).json({ error: 'Pilih Program Studi terlebih dahulu.' });
+      return;
+    }
+    const prodi = db
+      .prepare(`SELECT id, name FROM study_programs WHERE id = ?`)
+      .get(scopeTargetId) as { id: string; name: string } | undefined;
+    if (!prodi) {
+      res.status(404).json({ error: 'Program Studi tidak ditemukan.' });
+      return;
+    }
+    scopeLabel = `Prodi ${prodi.name}`;
+    targetStudents = db
+      .prepare(`SELECT id, profile_id FROM students WHERE study_program_id = ?`)
+      .all(scopeTargetId) as Array<{ id: string; profile_id: string }>;
+  } else if (scopeType === 'class') {
+    if (!scopeTargetId) {
+      res.status(400).json({ error: 'Pilih Kelas terlebih dahulu.' });
+      return;
+    }
+    const cls = db
+      .prepare(`SELECT id, name FROM classes WHERE id = ?`)
+      .get(scopeTargetId) as { id: string; name: string } | undefined;
+    if (!cls) {
+      res.status(404).json({ error: 'Kelas tidak ditemukan.' });
+      return;
+    }
+    scopeLabel = `Kelas ${cls.name}`;
+    targetStudents = db
+      .prepare(`SELECT id, profile_id FROM students WHERE class_id = ?`)
+      .all(scopeTargetId) as Array<{ id: string; profile_id: string }>;
+  } else {
+    targetStudents = db
+      .prepare(`SELECT id, profile_id FROM students`)
+      .all() as Array<{ id: string; profile_id: string }>;
+  }
+
+  if (targetStudents.length === 0) {
+    res.status(400).json({ error: 'Belum ada mahasiswa pada cakupan yang dipilih.' });
+    return;
+  }
+
+  const adminProfile = db
+    .prepare(`SELECT full_name FROM profiles WHERE id = ?`)
+    .get(req.auth!.profileId) as { full_name?: string } | undefined;
+  const publishedByName = String(adminProfile?.full_name ?? 'Dosen / Administrator');
+  const publishedAt = getJakartaDateTimeString();
+  const editionId = crypto.randomUUID();
+  let createdCount = 0;
+
+  withTransaction(() => {
+    db.prepare(`
+      INSERT INTO wrapped_editions (
+        id, title, period_label, admin_message, scope_type, scope_target_id, scope_label, student_count, is_active, published_by, published_at
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+    `).run(
+      editionId,
+      title,
+      periodLabel,
+      adminMessage,
+      scopeType,
+      scopeTargetId,
+      scopeLabel,
+      targetStudents.length,
+      req.auth!.profileId,
+      publishedAt
+    );
+
+    const insertSnapshot = db.prepare(`
+      INSERT INTO wrapped_student_snapshots (id, edition_id, student_id, snapshot_json)
+      VALUES (?, ?, ?, ?)
+    `);
+
+    const semesterTitlesByStudentId = computeSemesterTitlesForCohort(
+      targetStudents.map((st) => st.id)
+    );
+
+    for (const s of targetStudents) {
+      const snapshot = buildWrappedSnapshotForStudent(
+        s.id,
+        {
+          editionTitle: title,
+          periodLabel,
+          adminMessage,
+          publishedByName,
+          publishedAt,
+        },
+        semesterTitlesByStudentId.get(s.id)
+      );
+      if (!snapshot) continue;
+
+      insertSnapshot.run(crypto.randomUUID(), editionId, s.id, JSON.stringify(snapshot));
+
+      createNotification(
+        s.profile_id,
+        `Buku Wrapped Tersedia: ${title}`,
+        'Ringkasan perjalanan dan pencapaian personalmu sudah terbit! Buka Dashboard untuk melihat buku Wrapped mengambangmu.',
+        'wrapped'
+      );
+      createdCount++;
+    }
+
+    db.prepare(`UPDATE wrapped_editions SET student_count = ? WHERE id = ?`).run(
+      createdCount,
+      editionId
+    );
+
+    logAudit(req.auth!.profileId, 'PUBLISH_WRAPPED', 'wrapped_editions', editionId, {
+      title,
+      periodLabel,
+      scopeType,
+      scopeLabel,
+      studentCount: createdCount,
+    });
+  });
+
+  res.status(201).json({
+    ok: true,
+    editionId,
+    title,
+    scopeLabel,
+    studentCount: createdCount,
+    publishedAt,
+  });
+});
+
+adminRouter.patch('/wrapped/:id/status', (req: AuthedRequest, res) => {
+  const editionId = String(req.params.id ?? '').trim();
+  const isActive = req.body?.is_active ? 1 : 0;
+
+  const existing = db
+    .prepare(`SELECT id, title FROM wrapped_editions WHERE id = ?`)
+    .get(editionId) as { id: string; title: string } | undefined;
+  if (!existing) {
+    res.status(404).json({ error: 'Edisi Wrapped tidak ditemukan.' });
+    return;
+  }
+
+  db.prepare(`UPDATE wrapped_editions SET is_active = ? WHERE id = ?`).run(isActive, editionId);
+  logAudit(req.auth!.profileId, 'TOGGLE_WRAPPED_STATUS', 'wrapped_editions', editionId, {
+    title: existing.title,
+    isActive: Boolean(isActive),
+  });
+
+  res.json({ ok: true, is_active: Boolean(isActive) });
+});
+
+adminRouter.get('/wrapped/:id/preview', (req, res) => {
+  const editionId = String(req.params.id ?? '').trim();
+  const studentId = String(req.query.studentId ?? '').trim();
+
+  const edition = db
+    .prepare(`SELECT id, title FROM wrapped_editions WHERE id = ?`)
+    .get(editionId) as { id: string; title: string } | undefined;
+  if (!edition) {
+    res.status(404).json({ error: 'Edisi Wrapped tidak ditemukan.' });
+    return;
+  }
+
+  const row = studentId
+    ? (db
+        .prepare(`
+          SELECT ws.snapshot_json, ws.opened_at
+          FROM wrapped_student_snapshots ws
+          WHERE ws.edition_id = ? AND ws.student_id = ?
+        `)
+        .get(editionId, studentId) as { snapshot_json: string; opened_at: string | null } | undefined)
+    : (db
+        .prepare(`
+          SELECT ws.snapshot_json, ws.opened_at
+          FROM wrapped_student_snapshots ws
+          JOIN students s ON s.id = ws.student_id
+          WHERE ws.edition_id = ?
+          ORDER BY s.total_points DESC, s.full_name ASC
+          LIMIT 1
+        `)
+        .get(editionId) as { snapshot_json: string; opened_at: string | null } | undefined);
+
+  if (!row) {
+    res.status(404).json({ error: 'Belum ada data snapshot mahasiswa pada edisi ini.' });
+    return;
+  }
+
+  const roster = db
+    .prepare(`
+      SELECT s.id, s.full_name, s.nim, c.name AS class_name, ws.opened_at
+      FROM wrapped_student_snapshots ws
+      JOIN students s ON s.id = ws.student_id
+      JOIN classes c ON c.id = s.class_id
+      WHERE ws.edition_id = ?
+      ORDER BY s.total_points DESC, s.full_name ASC
+      LIMIT 150
+    `)
+    .all(editionId);
+
+  res.json({
+    editionId,
+    snapshot: JSON.parse(row.snapshot_json),
+    openedAt: row.opened_at,
+    students: roster,
+  });
+});
+
+adminRouter.delete('/wrapped/:id', (req: AuthedRequest, res) => {
+  const editionId = String(req.params.id ?? '').trim();
+  const existing = db
+    .prepare(`SELECT id, title FROM wrapped_editions WHERE id = ?`)
+    .get(editionId) as { id: string; title: string } | undefined;
+  if (!existing) {
+    res.status(404).json({ error: 'Edisi Wrapped tidak ditemukan.' });
+    return;
+  }
+
+  withTransaction(() => {
+    db.prepare(`DELETE FROM wrapped_editions WHERE id = ?`).run(editionId);
+    logAudit(req.auth!.profileId, 'DELETE_WRAPPED', 'wrapped_editions', editionId, {
+      title: existing.title,
+    });
+  });
+
+  res.json({ ok: true });
+});
+

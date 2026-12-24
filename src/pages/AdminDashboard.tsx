@@ -31,6 +31,7 @@ import {
   Activity,
   Download,
   Clock,
+  BookOpen,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api.ts';
 import { DESIGN_TOKENS } from '../lib/designTokens.ts';
@@ -45,7 +46,10 @@ import { KpiGridSkeleton, HeroSkeleton } from '../components/ui/Skeleton.tsx';
 import { ConfirmDialog, Modal } from '../components/ui/Modal.tsx';
 import { StudentExcelImportPanel } from '../components/admin/StudentExcelImportPanel.tsx';
 import { DataExportModal } from '../components/admin/DataExportModal.tsx';
+import { WrappedAdminModal } from '../components/admin/WrappedAdminModal.tsx';
+import { WrappedBookView } from '../components/student/WrappedBookView.tsx';
 import type { NavRoute } from '../components/layout/AppShell.tsx';
+import type { WrappedSnapshotData } from '../types/index.ts';
 
 interface AdminDashboardProps {
   onNavigate: (route: NavRoute) => void;
@@ -70,6 +74,8 @@ export function AdminDashboard({ onNavigate, onSelectStudent, onToast }: AdminDa
   const [autoGrading, setAutoGrading] = useState(false);
   const [studentImportOpen, setStudentImportOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [wrappedOpen, setWrappedOpen] = useState(false);
+  const [previewWrapped, setPreviewWrapped] = useState<WrappedSnapshotData | null>(null);
 
   const loadSideLists = () => {
     apiFetch<{ logs: any[] }>('/api/admin/audit-logs?limit=6')
@@ -147,11 +153,11 @@ export function AdminDashboard({ onNavigate, onSelectStudent, onToast }: AdminDa
     icon: any;
   }> = [
     { key: 'students', label: 'Tambah Mahasiswa', sublabel: 'Kelola data & akun', onClick: () => onNavigate('students'), icon: UserPlus },
+    { key: 'wrapped', label: 'Terbitkan Wrapped', sublabel: 'Buku ringkasan personal', onClick: () => setWrappedOpen(true), icon: BookOpen },
     { key: 'student-excel', label: 'Impor Mahasiswa', sublabel: 'Excel Prodi HES + Warna', onClick: () => setStudentImportOpen(true), icon: FileSpreadsheet },
     { key: 'export-data', label: 'Ekspor Semua Data', sublabel: 'Absensi, tugas & lainnya', onClick: () => setExportOpen(true), icon: Download },
     { key: 'attendance', label: 'Input Absensi', sublabel: 'Jadwal luring & manual', onClick: () => onNavigate('attendance'), icon: CalendarCheck },
     { key: 'assignments', label: 'Kelola Tugas', sublabel: 'Buat & nilai tugas', onClick: () => onNavigate('assignments'), icon: ClipboardList },
-    { key: 'points', label: 'Berikan Poin', sublabel: 'Reward & penyesuaian', onClick: () => onNavigate('points'), icon: Coins },
   ];
 
   return (
@@ -272,6 +278,14 @@ export function AdminDashboard({ onNavigate, onSelectStudent, onToast }: AdminDa
                   >
                     <Download className="w-4 h-4 text-[#B5D45D]" />
                     <span>Ekspor Data</span>
+                  </Button>
+                  <Button
+                    variant="outline"
+                    onClick={() => setWrappedOpen(true)}
+                    className="!bg-[#232822] !border-[#B5D45D]/45 !text-[#B5D45D] hover:!bg-[#B5D45D]/15"
+                  >
+                    <BookOpen className="w-4 h-4" />
+                    <span>Terbitkan Wrapped</span>
                   </Button>
                 </div>
               </div>
@@ -797,6 +811,23 @@ export function AdminDashboard({ onNavigate, onSelectStudent, onToast }: AdminDa
         initialStudyProgramId={studyProgramId}
         initialClassId={classId}
         onToast={onToast}
+      />
+
+      <WrappedAdminModal
+        open={wrappedOpen}
+        onClose={() => setWrappedOpen(false)}
+        programs={programs}
+        classes={classes}
+        onToast={onToast}
+        onPreviewSnapshot={(snap) => setPreviewWrapped(snap)}
+      />
+
+      <WrappedBookView
+        open={Boolean(previewWrapped)}
+        snapshot={previewWrapped}
+        onClose={() => setPreviewWrapped(null)}
+        onToast={onToast}
+        isPreview
       />
     </div>
   );
