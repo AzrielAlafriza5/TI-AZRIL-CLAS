@@ -219,17 +219,17 @@ function drawStatBox(
   label: string,
   value: string,
   sublabel: string,
-  accentColor = '#20251D'
+  accentColor = '#FFFFFF'
 ) {
-  ctx.fillStyle = '#FFFFFF';
+  ctx.fillStyle = 'rgba(35, 40, 34, 0.92)';
   drawRoundedRect(ctx, x, y, w, h, 24);
   ctx.fill();
-  ctx.strokeStyle = '#D5E4B6';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
   ctx.lineWidth = 2;
   ctx.stroke();
 
   ctx.font = '600 20px "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.fillStyle = '#6F7B68';
+  ctx.fillStyle = 'rgba(220, 236, 184, 0.74)';
   ctx.fillText(label, x + 30, y + 48);
 
   ctx.font = '700 54px "Plus Jakarta Sans", system-ui, sans-serif';
@@ -238,7 +238,7 @@ function drawStatBox(
 
   if (sublabel) {
     ctx.font = '500 19px "Inter", system-ui, sans-serif';
-    ctx.fillStyle = '#4E5849';
+    ctx.fillStyle = 'rgba(220, 236, 184, 0.78)';
     ctx.fillText(sublabel, x + 30, y + 150);
   }
 }
@@ -260,7 +260,8 @@ export async function renderWrappedSlideDataUrl(
   if (!ctx) throw new Error('Canvas tidak tersedia di browser ini.');
 
   const total = WRAPPED_SLIDE_TITLES.length;
-  const isDark = slideIndex === 0 || slideIndex === 6;
+  const isDark = true;
+  const isCoverOrFinal = slideIndex === 0 || slideIndex === 6;
 
   drawBookFrame(
     ctx,
@@ -274,7 +275,7 @@ export async function renderWrappedSlideDataUrl(
   );
 
   // Render subtle archival city / scholar engraving art matching each page
-  if (isDark) {
+  if (isCoverOrFinal) {
     const coverImg = await loadRasterImage(WRAPPED_COVER_PLATE.src);
     if (coverImg) {
       ctx.save();
@@ -296,32 +297,34 @@ export async function renderWrappedSlideDataUrl(
     const plate = WRAPPED_CHAPTER_PLATES[slideIndex];
     const plateImg = await loadRasterImage(plate.src);
     if (plateImg) {
+      const pw = 368;
+      const ph = 152;
+      const px = W - 100 - pw;
+      const py = 174;
+
+      // Warm parchment museum plate frame on dark obsidian cloth
       ctx.save();
-      // Refined framed archival etching vignette in upper-right header band
-      const pw = 408;
-      const ph = 186;
-      const px = W - 96 - pw;
-      const py = 166;
-      drawRoundedRect(ctx, px, py, pw, ph, 20);
+      drawRoundedRect(ctx, px, py, pw, ph, 16);
+      ctx.fillStyle = '#EDE7D9';
+      ctx.fill();
       ctx.clip();
       ctx.globalCompositeOperation = 'multiply';
-      ctx.globalAlpha = 0.34;
+      ctx.globalAlpha = 0.94;
       ctx.drawImage(plateImg, px, py, pw, ph);
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = 1;
-      const wash = ctx.createLinearGradient(px, py, px + pw, py);
-      wash.addColorStop(0, 'rgba(251, 249, 244, 0.85)');
-      wash.addColorStop(0.45, 'rgba(251, 249, 244, 0.18)');
-      wash.addColorStop(1, 'rgba(251, 249, 244, 0)');
-      ctx.fillStyle = wash;
-      ctx.fillRect(px, py, pw, ph);
       ctx.restore();
 
       ctx.save();
+      drawRoundedRect(ctx, px, py, pw, ph, 16);
+      ctx.strokeStyle = 'rgba(229, 193, 94, 0.40)';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
       ctx.textAlign = 'right';
       ctx.font = 'italic 400 13px "Fraunces", Georgia, serif';
-      ctx.fillStyle = 'rgba(100, 93, 78, 0.72)';
-      ctx.fillText(plate.caption, W - 100, py + ph + 16);
+      ctx.fillStyle = 'rgba(220, 236, 184, 0.78)';
+      ctx.fillText(plate.caption, W - 100, py + ph + 18);
       ctx.textAlign = 'left';
       ctx.restore();
     }
@@ -469,20 +472,20 @@ export async function renderWrappedSlideDataUrl(
   } else if (slideIndex === 1) {
     // Attendance
     ctx.font = '600 22px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillStyle = '#3E7B27';
+    ctx.fillStyle = '#E5C15E';
     ctx.fillText('BAB 01  ·  KEHADIRAN & KEDISIPLINAN', 100, 240);
 
     ctx.font = '700 58px "Fraunces", Georgia, serif';
-    ctx.fillStyle = '#20251D';
+    ctx.fillStyle = '#FFF6D8';
     let y = wrapText(ctx, snapshot.attendance.headline, 100, 320, W - 200, 68, 2);
 
     // Giant focal rate
     ctx.font = '800 164px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillStyle = '#2D6818';
+    ctx.fillStyle = '#B5D45D';
     ctx.fillText(`${snapshot.attendance.rate}%`, 100, y + 150);
 
     ctx.font = '600 26px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillStyle = '#4E5849';
+    ctx.fillStyle = 'rgba(220, 236, 184, 0.82)';
     ctx.fillText(
       `Tingkat Kehadiran  ·  ${snapshot.attendance.hadir} dari ${snapshot.attendance.total} pertemuan`,
       100,
@@ -491,30 +494,30 @@ export async function renderWrappedSlideDataUrl(
 
     const cardY = y + 260;
     const boxW = (W - 224) / 2;
-    drawStatBox(ctx, 100, cardY, boxW, 180, 'Hadir / Dispen', `${snapshot.attendance.hadir}`, 'Sesi dihadiri penuh', '#3E7B27');
-    drawStatBox(ctx, 124 + boxW, cardY, boxW, 180, 'Rekor Hadir Beruntun', `${snapshot.attendance.bestMeetingStreak}x`, 'Pertemuan berturut-turut', '#20251D');
-    drawStatBox(ctx, 100, cardY + 204, boxW, 180, 'Izin & Sakit', `${snapshot.attendance.izin + snapshot.attendance.sakit}`, `${snapshot.attendance.izin} Izin · ${snapshot.attendance.sakit} Sakit`, '#C27C0A');
-    drawStatBox(ctx, 124 + boxW, cardY + 204, boxW, 180, 'Alpha', `${snapshot.attendance.alpha}`, 'Tanpa keterangan', '#D13447');
+    drawStatBox(ctx, 100, cardY, boxW, 180, 'Hadir / Dispen', `${snapshot.attendance.hadir}`, 'Sesi dihadiri penuh', '#B5D45D');
+    drawStatBox(ctx, 124 + boxW, cardY, boxW, 180, 'Rekor Hadir Beruntun', `${snapshot.attendance.bestMeetingStreak}x`, 'Pertemuan berturut-turut', '#FFFFFF');
+    drawStatBox(ctx, 100, cardY + 204, boxW, 180, 'Izin & Sakit', `${snapshot.attendance.izin + snapshot.attendance.sakit}`, `${snapshot.attendance.izin} Izin · ${snapshot.attendance.sakit} Sakit`, '#E5C15E');
+    drawStatBox(ctx, 124 + boxW, cardY + 204, boxW, 180, 'Alpha', `${snapshot.attendance.alpha}`, 'Tanpa keterangan', '#F28B96');
 
     ctx.font = '500 27px "Inter", system-ui, sans-serif';
-    ctx.fillStyle = '#20251D';
+    ctx.fillStyle = 'rgba(245, 250, 234, 0.88)';
     wrapText(ctx, snapshot.attendance.message, 100, cardY + 455, W - 200, 42, 4);
   } else if (slideIndex === 2) {
     // Assignments
     ctx.font = '600 22px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillStyle = '#3E7B27';
+    ctx.fillStyle = '#E5C15E';
     ctx.fillText('BAB 02  ·  PERJALANAN TUGAS & KARYA', 100, 240);
 
     ctx.font = '700 56px "Fraunces", Georgia, serif';
-    ctx.fillStyle = '#20251D';
+    ctx.fillStyle = '#FFF6D8';
     let y = wrapText(ctx, snapshot.assignments.headline, 100, 320, W - 200, 66, 2);
 
     ctx.font = '800 148px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillStyle = '#171A17';
+    ctx.fillStyle = '#FFFFFF';
     ctx.fillText(`${snapshot.assignments.completionRate}%`, 100, y + 140);
 
     ctx.font = '600 26px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillStyle = '#4E5849';
+    ctx.fillStyle = 'rgba(220, 236, 184, 0.82)';
     ctx.fillText(
       `Tugas Dituntaskan (${snapshot.assignments.submitted} dari ${snapshot.assignments.totalAssigned} tugas kelas)`,
       100,
@@ -532,7 +535,7 @@ export async function renderWrappedSlideDataUrl(
       'Rata-Rata Nilai',
       snapshot.assignments.avgScore !== null ? `${snapshot.assignments.avgScore}` : '—',
       `${snapshot.assignments.graded} tugas dinilai`,
-      '#3E7B27'
+      '#B5D45D'
     );
     drawStatBox(
       ctx,
@@ -543,18 +546,22 @@ export async function renderWrappedSlideDataUrl(
       'Skor Tertinggi',
       snapshot.assignments.bestScore !== null ? `${snapshot.assignments.bestScore}` : '—',
       'Nilai terbaikmu',
-      '#20251D'
+      '#E5C15E'
     );
 
     // Best assignment card
-    ctx.fillStyle = '#DCECB8';
+    ctx.fillStyle = 'rgba(36, 44, 31, 0.94)';
     drawRoundedRect(ctx, 100, cardY + 206, W - 200, 155, 24);
     ctx.fill();
+    ctx.strokeStyle = 'rgba(181, 212, 93, 0.34)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
     ctx.font = '600 20px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillStyle = '#3E7B27';
+    ctx.fillStyle = '#B5D45D';
     ctx.fillText('TUGAS PALING MENONJOL', 136, cardY + 256);
     ctx.font = '700 32px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillStyle = '#171A17';
+    ctx.fillStyle = '#FFFFFF';
     wrapText(
       ctx,
       snapshot.assignments.bestAssignmentTitle || 'Siap mengukir karya pertamamu!',
@@ -566,20 +573,20 @@ export async function renderWrappedSlideDataUrl(
     );
 
     ctx.font = '500 27px "Inter", system-ui, sans-serif';
-    ctx.fillStyle = '#20251D';
+    ctx.fillStyle = 'rgba(245, 250, 234, 0.88)';
     wrapText(ctx, snapshot.assignments.message, 100, cardY + 435, W - 200, 42, 4);
   } else if (slideIndex === 3) {
     // Points & Rank
     ctx.font = '600 22px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillStyle = '#3E7B27';
+    ctx.fillStyle = '#E5C15E';
     ctx.fillText('BAB 03  ·  POIN AKADEMIK & PERINGKAT', 100, 240);
 
     ctx.font = '700 56px "Fraunces", Georgia, serif';
-    ctx.fillStyle = '#20251D';
+    ctx.fillStyle = '#FFF6D8';
     let y = wrapText(ctx, snapshot.points.headline, 100, 320, W - 200, 66, 2);
 
     ctx.font = '800 144px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillStyle = '#2D6818';
+    ctx.fillStyle = '#B5D45D';
     const hasTop5Badge = Boolean(snapshot.points.everTop5 && snapshot.points.bestRankEver);
     if (hasTop5Badge) {
       ctx.fillText(`${snapshot.points.totalPoints.toLocaleString('id-ID')}`, 100, y + 138, 490);
@@ -592,7 +599,7 @@ export async function renderWrappedSlideDataUrl(
       const badgeH = 118;
       const badgeX = W - 100 - badgeW;
       const badgeY = y + 36;
-      ctx.fillStyle = '#171A17';
+      ctx.fillStyle = 'rgba(42, 37, 22, 0.95)';
       drawRoundedRect(ctx, badgeX, badgeY, badgeW, badgeH, 22);
       ctx.fill();
       ctx.strokeStyle = '#E5C15E';
@@ -620,7 +627,7 @@ export async function renderWrappedSlideDataUrl(
     }
 
     ctx.font = '600 26px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillStyle = '#4E5849';
+    ctx.fillStyle = 'rgba(220, 236, 184, 0.82)';
     ctx.fillText(`Total Poin Akademik  ·  Andalan: ${snapshot.points.topSourceLabel}`, 100, y + 190);
 
     const cardY = y + 240;
@@ -634,7 +641,7 @@ export async function renderWrappedSlideDataUrl(
       `Ranking ${snapshot.student.className}`,
       snapshot.points.classRank > 0 ? `#${snapshot.points.classRank}` : '—',
       `dari ${snapshot.points.classTotal} mahasiswa`,
-      '#171A17'
+      '#FFFFFF'
     );
     drawStatBox(
       ctx,
@@ -645,7 +652,7 @@ export async function renderWrappedSlideDataUrl(
       `Ranking ${snapshot.student.studyProgramName}`,
       snapshot.points.programRank > 0 ? `#${snapshot.points.programRank}` : '—',
       `dari ${snapshot.points.programTotal} mahasiswa`,
-      '#3E7B27'
+      '#B5D45D'
     );
 
     // Breakdown list
@@ -657,44 +664,47 @@ export async function renderWrappedSlideDataUrl(
     ];
     let ly = cardY + 230;
     for (const it of items) {
-      ctx.fillStyle = '#FFFFFF';
+      ctx.fillStyle = 'rgba(35, 40, 34, 0.90)';
       drawRoundedRect(ctx, 100, ly, W - 200, 68, 16);
       ctx.fill();
-      ctx.strokeStyle = '#D5E4B6';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.10)';
       ctx.lineWidth = 1.5;
       ctx.stroke();
 
       ctx.font = '600 23px "Inter", system-ui, sans-serif';
-      ctx.fillStyle = '#20251D';
+      ctx.fillStyle = '#FFFFFF';
       ctx.fillText(it.label, 128, ly + 42);
 
       ctx.textAlign = 'right';
       ctx.font = '700 25px "Plus Jakarta Sans", system-ui, sans-serif';
-      ctx.fillStyle = '#3E7B27';
+      ctx.fillStyle = '#B5D45D';
       ctx.fillText(`${it.val >= 0 ? '+' : ''}${it.val} Poin`, W - 128, ly + 42);
       ctx.textAlign = 'left';
       ly += 82;
     }
 
     ctx.font = '500 26px "Inter", system-ui, sans-serif';
-    ctx.fillStyle = '#20251D';
+    ctx.fillStyle = 'rgba(245, 250, 234, 0.88)';
     wrapText(ctx, snapshot.points.message, 100, ly + 40, W - 200, 39, 3);
   } else if (slideIndex === 4) {
     // XP, Level & Streak
     ctx.font = '600 22px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillStyle = '#3E7B27';
+    ctx.fillStyle = '#E5C15E';
     ctx.fillText('BAB 04  ·  XP, LEVEL & DAILY STREAK', 100, 240);
 
     ctx.font = '700 56px "Fraunces", Georgia, serif';
-    ctx.fillStyle = '#20251D';
+    ctx.fillStyle = '#FFF6D8';
     let y = wrapText(ctx, snapshot.growth.headline, 100, 320, W - 200, 66, 2);
 
-    ctx.fillStyle = '#171A17';
+    ctx.fillStyle = 'rgba(36, 44, 31, 0.94)';
     drawRoundedRect(ctx, 100, y + 36, W - 200, 220, 30);
     ctx.fill();
+    ctx.strokeStyle = 'rgba(229, 193, 94, 0.30)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
 
     ctx.font = '600 22px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillStyle = '#B5D45D';
+    ctx.fillStyle = '#E5C15E';
     ctx.fillText(`LEVEL ${snapshot.growth.currentLevel}`, 144, y + 98);
 
     ctx.font = '700 54px "Fraunces", Georgia, serif';
@@ -711,45 +721,45 @@ export async function renderWrappedSlideDataUrl(
 
     const cardY = y + 290;
     const boxW = (W - 224) / 2;
-    drawStatBox(ctx, 100, cardY, boxW, 184, 'Best Login Streak', `${snapshot.growth.bestStreak} Hari`, 'Rekor berturut-turut', '#C27C0A');
-    drawStatBox(ctx, 124 + boxW, cardY, boxW, 184, 'Streak Saat Ini', `${snapshot.growth.currentStreak} Hari`, 'Terus nyalakan!', '#20251D');
-    drawStatBox(ctx, 100, cardY + 208, boxW, 184, 'Pencapaian Terbuka', `${snapshot.growth.achievementsCount}`, 'Badge streak diraih', '#3E7B27');
-    drawStatBox(ctx, 124 + boxW, cardY + 208, boxW, 184, 'Materi Selesai', `${snapshot.growth.materialsPercent}%`, `${snapshot.growth.materialsCompleted} dari ${snapshot.growth.materialsTotal} materi`, '#20251D');
+    drawStatBox(ctx, 100, cardY, boxW, 184, 'Best Login Streak', `${snapshot.growth.bestStreak} Hari`, 'Rekor berturut-turut', '#E5C15E');
+    drawStatBox(ctx, 124 + boxW, cardY, boxW, 184, 'Streak Saat Ini', `${snapshot.growth.currentStreak} Hari`, 'Terus nyalakan!', '#FFFFFF');
+    drawStatBox(ctx, 100, cardY + 208, boxW, 184, 'Pencapaian Terbuka', `${snapshot.growth.achievementsCount}`, 'Badge streak diraih', '#B5D45D');
+    drawStatBox(ctx, 124 + boxW, cardY + 208, boxW, 184, 'Materi Selesai', `${snapshot.growth.materialsPercent}%`, `${snapshot.growth.materialsCompleted} dari ${snapshot.growth.materialsTotal} materi`, '#FFFFFF');
 
     ctx.font = '500 27px "Inter", system-ui, sans-serif';
-    ctx.fillStyle = '#20251D';
+    ctx.fillStyle = 'rgba(245, 250, 234, 0.88)';
     wrapText(ctx, snapshot.growth.message, 100, cardY + 462, W - 200, 42, 4);
   } else if (slideIndex === 5) {
     // Honors & Proud Moments
     ctx.font = '600 22px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillStyle = '#3E7B27';
+    ctx.fillStyle = '#E5C15E';
     ctx.fillText('BAB 05  ·  APRESIASI & PENCAPAIAN TERBAIK', 100, 240);
 
     ctx.font = '700 56px "Fraunces", Georgia, serif';
-    ctx.fillStyle = '#20251D';
+    ctx.fillStyle = '#FFF6D8';
     let y = wrapText(ctx, 'Hal yang Paling Membanggakan Darimu', 100, 320, W - 200, 66, 2);
 
     let hy = y + 44;
     for (const honor of snapshot.honors.slice(0, 4)) {
-      ctx.fillStyle = '#FFFFFF';
+      ctx.fillStyle = 'rgba(35, 40, 34, 0.92)';
       drawRoundedRect(ctx, 100, hy, W - 200, 152, 24);
       ctx.fill();
-      ctx.strokeStyle = '#D5E4B6';
+      ctx.strokeStyle = 'rgba(229, 193, 94, 0.28)';
       ctx.lineWidth = 2;
       ctx.stroke();
 
       ctx.font = '700 30px "Plus Jakarta Sans", system-ui, sans-serif';
-      ctx.fillStyle = '#171A17';
+      ctx.fillStyle = '#FFFFFF';
       ctx.fillText(honor.title, 138, hy + 62);
 
       ctx.textAlign = 'right';
       ctx.font = '700 24px "Plus Jakarta Sans", system-ui, sans-serif';
-      ctx.fillStyle = '#3E7B27';
+      ctx.fillStyle = '#E5C15E';
       ctx.fillText(honor.metric, W - 138, hy + 62);
       ctx.textAlign = 'left';
 
       ctx.font = '500 23px "Inter", system-ui, sans-serif';
-      ctx.fillStyle = '#4E5849';
+      ctx.fillStyle = 'rgba(220, 236, 184, 0.82)';
       wrapText(ctx, honor.description, 138, hy + 108, W - 276, 32, 2);
       hy += 178;
     }

@@ -78,6 +78,7 @@ export function WrappedBookView({
   const [downloadedIndices, setDownloadedIndices] = useState<number[]>([]);
   const [downloadingAll, setDownloadingAll] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(5);
+  const [hasReachedEnd, setHasReachedEnd] = useState(false);
 
   // Start background music & lock body scroll when opened
   useEffect(() => {
@@ -90,6 +91,7 @@ export function WrappedBookView({
     setDirection('next');
     setFlipKey((k) => k + 1);
     setDownloadedIndices([]);
+    setHasReachedEnd(false);
     setSecondsLeft(5);
     setMuted(wrappedAudio.getMuted());
     wrappedAudio.startMusic();
@@ -100,10 +102,15 @@ export function WrappedBookView({
     };
   }, [open, snapshot]);
 
-  // 5-second reading countdown before allowing advancing to the next sheet
+  // 5-second reading countdown before allowing advancing to the next sheet (disabled once final sheet has been reached)
   useEffect(() => {
     if (!open || !snapshot) return;
     if (slideIndex >= totalSlides - 1) {
+      setHasReachedEnd(true);
+      setSecondsLeft(0);
+      return;
+    }
+    if (hasReachedEnd) {
       setSecondsLeft(0);
       return;
     }
@@ -118,15 +125,15 @@ export function WrappedBookView({
       });
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [open, snapshot, slideIndex, totalSlides]);
+  }, [open, snapshot, slideIndex, totalSlides, hasReachedEnd]);
 
   const goToSlide = useCallback(
     (nextIndex: number) => {
       if (!snapshot) return;
       const clamped = Math.max(0, Math.min(totalSlides - 1, nextIndex));
       if (clamped === slideIndex) return;
-      // Lock moving forward until 5-second countdown completes on the current sheet
-      if (clamped > slideIndex && secondsLeft > 0) return;
+      // Lock moving forward until 5-second countdown completes on the current sheet (unless user already reached the final sheet)
+      if (!hasReachedEnd && clamped > slideIndex && secondsLeft > 0) return;
 
       const dir: 'next' | 'prev' = clamped > slideIndex ? 'next' : 'prev';
       setDirection(dir);
@@ -159,7 +166,7 @@ export function WrappedBookView({
         setIsFlipping(false);
       }, 480);
     },
-    [slideIndex, snapshot, totalSlides, secondsLeft]
+    [slideIndex, snapshot, totalSlides, secondsLeft, hasReachedEnd]
   );
 
   // Keyboard navigation (ArrowLeft / ArrowRight / Escape)
@@ -290,11 +297,11 @@ export function WrappedBookView({
           {/* Decorative stacked book thickness behind active page */}
           <div
             aria-hidden="true"
-            className="hidden tablet:block absolute inset-y-3 -left-2.5 right-3 rounded-[28px] bg-[#1E231D] border border-white/10 shadow-2xl"
+            className="hidden tablet:block absolute inset-y-3 -left-2.5 right-3 rounded-[28px] bg-[#1D221C] border border-white/10 shadow-2xl"
           />
           <div
             aria-hidden="true"
-            className="hidden tablet:block absolute inset-y-2 -right-2.5 left-3 rounded-[28px] bg-[#EAE6DA]/90 border border-[#D5E4B6]/60 shadow-xl"
+            className="hidden tablet:block absolute inset-y-2 -right-2.5 left-3 rounded-[28px] bg-[#232822] border border-[#E5C15E]/25 shadow-xl"
           />
 
           {/* Flipping Leaf Overlay (brief visual paper turn effect) */}
@@ -302,28 +309,20 @@ export function WrappedBookView({
             <div
               key={`leaf-${flipKey}`}
               aria-hidden="true"
-              className={`pointer-events-none absolute inset-0 rounded-[28px] z-30 border border-[#D5E4B6]/70 ${
+              className={`pointer-events-none absolute inset-0 rounded-[28px] z-30 border border-[#E5C15E]/35 bg-gradient-to-r from-[#232822] via-[#171A17] to-[#232822] ${
                 direction === 'next' ? 'animate-leaf-next' : 'animate-leaf-prev'
-              } ${
-                isDarkPage
-                  ? 'bg-gradient-to-r from-[#232822] via-[#171A17] to-[#232822]'
-                  : 'bg-gradient-to-r from-[#ECE8DA] via-[#FBF9F4] to-[#E7E2D2]'
               }`}
             />
           )}
 
-          {/* Active Book Sheet */}
+          {/* Active Book Sheet (Unified Dark Obsidian Cloth Theme) */}
           <article
             key={`page-${flipKey}`}
-            className={`relative z-20 rounded-[24px] tablet:rounded-[28px] overflow-hidden border min-h-[480px] tablet:min-h-[560px] flex flex-col justify-between p-6 tablet:p-10 ${
+            className={`relative z-20 rounded-[24px] tablet:rounded-[28px] overflow-hidden border min-h-[480px] tablet:min-h-[560px] flex flex-col justify-between p-6 tablet:p-10 wrapped-paper-dark text-white border-[#B5D45D]/35 ${
               direction === 'next' ? 'animate-page-turn-next' : 'animate-page-turn-prev'
-            } ${
-              isDarkPage
-                ? 'wrapped-paper-dark text-white border-[#B5D45D]/35'
-                : 'wrapped-paper-light text-[#20251D] border-[#C9D8A7]'
             }`}
           >
-            {/* Subtle historical clock-tower & botanical arch cloth engraving on dark pages */}
+            {/* Subtle historical clock-tower & botanical arch cloth engraving on cover & closing sheets */}
             {isDarkPage && (
               <div
                 aria-hidden="true"
@@ -342,21 +341,11 @@ export function WrappedBookView({
             {/* Book spine shadow on left edge */}
             <div
               aria-hidden="true"
-              className={`pointer-events-none absolute inset-y-0 left-0 w-5 ${
-                isDarkPage
-                  ? 'bg-gradient-to-r from-black/50 to-transparent'
-                  : 'bg-gradient-to-r from-[#5A4E34]/14 to-transparent'
-              }`}
+              className="pointer-events-none absolute inset-y-0 left-0 w-5 bg-gradient-to-r from-black/50 to-transparent"
             />
 
             {/* Top Editorial Meta Line */}
-            <div
-              className={`relative flex items-center justify-between gap-3 pb-4 border-b text-[11px] font-display font-semibold tracking-wider uppercase ${
-                isDarkPage
-                  ? 'border-[#DCECB8]/15 text-[#B5D45D]'
-                  : 'border-[#D5E4B6] text-[#3E7B27]'
-              }`}
-            >
+            <div className="relative flex items-center justify-between gap-3 pb-4 border-b border-[#DCECB8]/15 text-[11px] font-display font-semibold tracking-wider uppercase text-[#B5D45D]">
               <span className="truncate">
                 {slideIndex === 0
                   ? 'IT AZRIL CLAS · Edisi Personal'
@@ -364,11 +353,7 @@ export function WrappedBookView({
                     ? 'Penutup · Gelar Kamu Semester Ini'
                     : `Bab 0${slideIndex} · ${WRAPPED_SLIDE_TITLES[slideIndex]}`}
               </span>
-              <span
-                className={`tabular-nums shrink-0 ${
-                  isDarkPage ? 'text-[#DCECB8]/70' : 'text-[#6F7B68]'
-                }`}
-              >
+              <span className="tabular-nums shrink-0 text-[#DCECB8]/70">
                 {slideIndex + 1} / {totalSlides}
               </span>
             </div>
@@ -378,19 +363,19 @@ export function WrappedBookView({
               {/* Historical city / scholar engraving plate for chapter pages (Bab 01–05) */}
               {WRAPPED_CHAPTER_PLATES[slideIndex] && (
                 <figure className="mb-5 animate-wrapped-text wrapped-delay-1">
-                  <div className="relative overflow-hidden rounded-2xl border border-[#CFC6B2] bg-[#F4F0E5] aspect-[16/7]">
+                  <div className="relative overflow-hidden rounded-2xl border border-[#E5C15E]/35 bg-[#EDE7D9] aspect-[16/7] shadow-[inset_0_0_24px_rgba(0,0,0,0.12)]">
                     <img
                       src={WRAPPED_CHAPTER_PLATES[slideIndex].src}
                       alt={WRAPPED_CHAPTER_PLATES[slideIndex].alt}
                       referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover mix-blend-multiply opacity-90"
+                      className="w-full h-full object-cover mix-blend-multiply opacity-95"
                     />
                     <div
                       aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#FBF9F4]/35 via-transparent to-transparent"
+                      className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#171A17]/20 via-transparent to-transparent"
                     />
                   </div>
-                  <figcaption className="font-book italic text-[11px] text-[#645D4E] mt-1.5 text-right">
+                  <figcaption className="font-book italic text-[11px] text-[#DCECB8]/75 mt-1.5 text-right">
                     {WRAPPED_CHAPTER_PLATES[slideIndex].caption}
                   </figcaption>
                 </figure>
@@ -511,47 +496,47 @@ export function WrappedBookView({
 
               {slideIndex === 1 && (
                 <div className="space-y-6">
-                  <h2 className="font-book text-2xl tablet:text-4xl font-bold text-[#20251D] leading-tight [text-wrap:balance] animate-wrapped-text wrapped-delay-1">
+                  <h2 className="font-book text-2xl tablet:text-4xl font-bold text-[#FFF6D8] leading-tight [text-wrap:balance] animate-wrapped-text wrapped-delay-1">
                     {snapshot.attendance.headline}
                   </h2>
 
                   <div className="flex items-baseline gap-4 flex-wrap animate-wrapped-text wrapped-delay-2">
-                    <span className="font-display text-6xl tablet:text-7xl font-extrabold text-[#2D6818] tabular-nums leading-none">
+                    <span className="font-display text-6xl tablet:text-7xl font-extrabold text-[#B5D45D] tabular-nums leading-none">
                       {snapshot.attendance.rate}%
                     </span>
-                    <span className="text-sm text-[#4E5849] tabular-nums">
+                    <span className="text-sm text-[#DCECB8]/85 tabular-nums">
                       {snapshot.attendance.hadir} dari {snapshot.attendance.total} pertemuan
                     </span>
                   </div>
 
                   <div className="grid grid-cols-2 gap-3 tabular-nums animate-wrapped-text wrapped-delay-3">
-                    <div className="p-4 rounded-2xl bg-white border border-[#D5E4B6]">
-                      <div className="text-xs text-[#6F7B68] font-medium">Hadir / Dispen</div>
-                      <div className="font-display text-2xl font-bold text-[#3E7B27] mt-1">
+                    <div className="p-4 rounded-2xl bg-[#232822]/90 border border-white/10">
+                      <div className="text-xs text-[#DCECB8]/70 font-medium">Hadir / Dispen</div>
+                      <div className="font-display text-2xl font-bold text-[#B5D45D] mt-1">
                         {snapshot.attendance.hadir}
                       </div>
                     </div>
-                    <div className="p-4 rounded-2xl bg-white border border-[#D5E4B6]">
-                      <div className="text-xs text-[#6F7B68] font-medium">Hadir Beruntun</div>
-                      <div className="font-display text-2xl font-bold text-[#20251D] mt-1">
+                    <div className="p-4 rounded-2xl bg-[#232822]/90 border border-white/10">
+                      <div className="text-xs text-[#DCECB8]/70 font-medium">Hadir Beruntun</div>
+                      <div className="font-display text-2xl font-bold text-white mt-1">
                         {snapshot.attendance.bestMeetingStreak}x
                       </div>
                     </div>
-                    <div className="p-4 rounded-2xl bg-white border border-[#D5E4B6]">
-                      <div className="text-xs text-[#6F7B68] font-medium">Izin & Sakit</div>
-                      <div className="font-display text-2xl font-bold text-[#C27C0A] mt-1">
+                    <div className="p-4 rounded-2xl bg-[#232822]/90 border border-white/10">
+                      <div className="text-xs text-[#DCECB8]/70 font-medium">Izin & Sakit</div>
+                      <div className="font-display text-2xl font-bold text-[#E5C15E] mt-1">
                         {snapshot.attendance.izin + snapshot.attendance.sakit}
                       </div>
                     </div>
-                    <div className="p-4 rounded-2xl bg-white border border-[#D5E4B6]">
-                      <div className="text-xs text-[#6F7B68] font-medium">Alpha</div>
-                      <div className="font-display text-2xl font-bold text-[#D13447] mt-1">
+                    <div className="p-4 rounded-2xl bg-[#232822]/90 border border-white/10">
+                      <div className="text-xs text-[#DCECB8]/70 font-medium">Alpha</div>
+                      <div className="font-display text-2xl font-bold text-[#F28B96] mt-1">
                         {snapshot.attendance.alpha}
                       </div>
                     </div>
                   </div>
 
-                  <p className="text-sm tablet:text-base text-[#4E5849] leading-relaxed animate-wrapped-text wrapped-delay-4">
+                  <p className="text-sm tablet:text-base text-[#F5FAEA]/85 leading-relaxed animate-wrapped-text wrapped-delay-4">
                     {snapshot.attendance.message}
                   </p>
                 </div>
@@ -559,32 +544,32 @@ export function WrappedBookView({
 
               {slideIndex === 2 && (
                 <div className="space-y-6">
-                  <h2 className="font-book text-2xl tablet:text-4xl font-bold text-[#20251D] leading-tight [text-wrap:balance] animate-wrapped-text wrapped-delay-1">
+                  <h2 className="font-book text-2xl tablet:text-4xl font-bold text-[#FFF6D8] leading-tight [text-wrap:balance] animate-wrapped-text wrapped-delay-1">
                     {snapshot.assignments.headline}
                   </h2>
 
                   <div className="flex items-baseline gap-4 flex-wrap animate-wrapped-text wrapped-delay-2">
-                    <span className="font-display text-6xl tablet:text-7xl font-extrabold text-[#171A17] tabular-nums leading-none">
+                    <span className="font-display text-6xl tablet:text-7xl font-extrabold text-white tabular-nums leading-none">
                       {snapshot.assignments.completionRate}%
                     </span>
-                    <span className="text-sm text-[#4E5849] tabular-nums">
+                    <span className="text-sm text-[#DCECB8]/85 tabular-nums">
                       {snapshot.assignments.submitted} dari {snapshot.assignments.totalAssigned}{' '}
                       tugas kelas tuntas
                     </span>
                   </div>
 
                   <div className="grid grid-cols-2 gap-3 tabular-nums animate-wrapped-text wrapped-delay-3">
-                    <div className="p-4 rounded-2xl bg-white border border-[#D5E4B6]">
-                      <div className="text-xs text-[#6F7B68] font-medium">Rata-Rata Nilai</div>
-                      <div className="font-display text-2xl font-bold text-[#3E7B27] mt-1">
+                    <div className="p-4 rounded-2xl bg-[#232822]/90 border border-white/10">
+                      <div className="text-xs text-[#DCECB8]/70 font-medium">Rata-Rata Nilai</div>
+                      <div className="font-display text-2xl font-bold text-[#B5D45D] mt-1">
                         {snapshot.assignments.avgScore !== null
                           ? snapshot.assignments.avgScore
                           : '—'}
                       </div>
                     </div>
-                    <div className="p-4 rounded-2xl bg-white border border-[#D5E4B6]">
-                      <div className="text-xs text-[#6F7B68] font-medium">Nilai Tertinggi</div>
-                      <div className="font-display text-2xl font-bold text-[#20251D] mt-1">
+                    <div className="p-4 rounded-2xl bg-[#232822]/90 border border-white/10">
+                      <div className="text-xs text-[#DCECB8]/70 font-medium">Nilai Tertinggi</div>
+                      <div className="font-display text-2xl font-bold text-[#E5C15E] mt-1">
                         {snapshot.assignments.bestScore !== null
                           ? snapshot.assignments.bestScore
                           : '—'}
@@ -593,17 +578,17 @@ export function WrappedBookView({
                   </div>
 
                   {snapshot.assignments.bestAssignmentTitle && (
-                    <div className="p-4 rounded-2xl bg-[#DCECB8]/75 border border-[#B5D45D]">
-                      <div className="text-[11px] font-display font-bold text-[#3E7B27] uppercase tracking-wider">
+                    <div className="p-4 rounded-2xl bg-[#242C1F]/90 border border-[#B5D45D]/40">
+                      <div className="text-[11px] font-display font-bold text-[#B5D45D] uppercase tracking-wider">
                         Karya Paling Menonjol
                       </div>
-                      <div className="font-display text-sm tablet:text-base font-bold text-[#171A17] mt-1">
+                      <div className="font-display text-sm tablet:text-base font-bold text-white mt-1">
                         {snapshot.assignments.bestAssignmentTitle}
                       </div>
                     </div>
                   )}
 
-                  <p className="text-sm tablet:text-base text-[#4E5849] leading-relaxed animate-wrapped-text wrapped-delay-4">
+                  <p className="text-sm tablet:text-base text-[#F5FAEA]/85 leading-relaxed animate-wrapped-text wrapped-delay-4">
                     {snapshot.assignments.message}
                   </p>
                 </div>
@@ -611,22 +596,22 @@ export function WrappedBookView({
 
               {slideIndex === 3 && (
                 <div className="space-y-5">
-                  <h2 className="font-book text-2xl tablet:text-4xl font-bold text-[#20251D] leading-tight [text-wrap:balance] animate-wrapped-text wrapped-delay-1">
+                  <h2 className="font-book text-2xl tablet:text-4xl font-bold text-[#FFF6D8] leading-tight [text-wrap:balance] animate-wrapped-text wrapped-delay-1">
                     {snapshot.points.headline}
                   </h2>
 
                   <div className="flex items-center justify-between gap-4 flex-wrap animate-wrapped-text wrapped-delay-2">
                     <div className="flex items-baseline gap-4 flex-wrap">
-                      <span className="font-display text-5xl tablet:text-6xl font-extrabold text-[#2D6818] tabular-nums leading-none">
+                      <span className="font-display text-5xl tablet:text-6xl font-extrabold text-[#B5D45D] tabular-nums leading-none">
                         {snapshot.points.totalPoints.toLocaleString('id-ID')}
                       </span>
-                      <span className="text-sm text-[#4E5849]">
+                      <span className="text-sm text-[#DCECB8]/85">
                         Poin Akademik · Andalan: {snapshot.points.topSourceLabel}
                       </span>
                     </div>
 
                     {snapshot.points.everTop5 && snapshot.points.bestRankEver && (
-                      <div className="px-3.5 py-2.5 rounded-2xl bg-[#171A17] border border-[#E5C15E]/70 text-white flex items-center gap-3 tabular-nums">
+                      <div className="px-3.5 py-2.5 rounded-2xl bg-[#2A2617]/90 border border-[#E5C15E]/65 text-white flex items-center gap-3 tabular-nums">
                         <div className="w-8 h-8 rounded-xl bg-[#E5C15E]/15 text-[#E5C15E] flex items-center justify-center shrink-0">
                           <Trophy className="w-4 h-4" />
                         </div>
@@ -647,31 +632,31 @@ export function WrappedBookView({
                   </div>
 
                   <div className="grid grid-cols-2 gap-3 tabular-nums">
-                    <div className="p-4 rounded-2xl bg-white border border-[#D5E4B6]">
-                      <div className="text-xs text-[#6F7B68] font-medium">
+                    <div className="p-4 rounded-2xl bg-[#232822]/90 border border-white/10">
+                      <div className="text-xs text-[#DCECB8]/70 font-medium">
                         Ranking {snapshot.student.className}
                       </div>
-                      <div className="font-display text-2xl font-bold text-[#171A17] mt-1">
+                      <div className="font-display text-2xl font-bold text-white mt-1">
                         {snapshot.points.classRank > 0 ? `#${snapshot.points.classRank}` : '—'}
-                        <span className="text-xs font-medium text-[#6F7B68] ml-1.5">
+                        <span className="text-xs font-medium text-[#DCECB8]/60 ml-1.5">
                           / {snapshot.points.classTotal}
                         </span>
                       </div>
                     </div>
-                    <div className="p-4 rounded-2xl bg-white border border-[#D5E4B6]">
-                      <div className="text-xs text-[#6F7B68] font-medium">
+                    <div className="p-4 rounded-2xl bg-[#232822]/90 border border-white/10">
+                      <div className="text-xs text-[#DCECB8]/70 font-medium">
                         Ranking {snapshot.student.studyProgramName}
                       </div>
-                      <div className="font-display text-2xl font-bold text-[#3E7B27] mt-1">
+                      <div className="font-display text-2xl font-bold text-[#B5D45D] mt-1">
                         {snapshot.points.programRank > 0 ? `#${snapshot.points.programRank}` : '—'}
-                        <span className="text-xs font-medium text-[#6F7B68] ml-1.5">
+                        <span className="text-xs font-medium text-[#DCECB8]/60 ml-1.5">
                           / {snapshot.points.programTotal}
                         </span>
                       </div>
                     </div>
                   </div>
 
-                  <div className="divide-y divide-[#D5E4B6] border-t border-b border-[#D5E4B6] text-xs tablet:text-sm animate-wrapped-text wrapped-delay-3">
+                  <div className="divide-y divide-white/10 border-t border-b border-white/10 text-xs tablet:text-sm animate-wrapped-text wrapped-delay-3">
                     {[
                       { label: 'Absensi & Kehadiran', val: snapshot.points.fromAttendance },
                       { label: 'Tugas & Penilaian', val: snapshot.points.fromAssignments },
@@ -679,8 +664,8 @@ export function WrappedBookView({
                       { label: 'Bonus & Penyesuaian', val: snapshot.points.fromBonus },
                     ].map((row) => (
                       <div key={row.label} className="py-2.5 flex items-center justify-between">
-                        <span className="text-[#4E5849]">{row.label}</span>
-                        <span className="font-display font-bold text-[#2D6818] tabular-nums">
+                        <span className="text-[#DCECB8]/85">{row.label}</span>
+                        <span className="font-display font-bold text-[#B5D45D] tabular-nums">
                           {row.val >= 0 ? '+' : ''}
                           {row.val}
                         </span>
@@ -688,7 +673,7 @@ export function WrappedBookView({
                     ))}
                   </div>
 
-                  <p className="text-sm text-[#4E5849] leading-relaxed animate-wrapped-text wrapped-delay-4">
+                  <p className="text-sm text-[#F5FAEA]/85 leading-relaxed animate-wrapped-text wrapped-delay-4">
                     {snapshot.points.message}
                   </p>
                 </div>
@@ -696,15 +681,15 @@ export function WrappedBookView({
 
               {slideIndex === 4 && (
                 <div className="space-y-5">
-                  <h2 className="font-book text-2xl tablet:text-4xl font-bold text-[#20251D] leading-tight [text-wrap:balance] animate-wrapped-text wrapped-delay-1">
+                  <h2 className="font-book text-2xl tablet:text-4xl font-bold text-[#FFF6D8] leading-tight [text-wrap:balance] animate-wrapped-text wrapped-delay-1">
                     {snapshot.growth.headline}
                   </h2>
 
-                  <div className="p-5 rounded-2xl bg-[#171A17] text-white space-y-1.5 animate-wrapped-text wrapped-delay-2">
-                    <div className="text-xs font-display font-bold text-[#B5D45D] uppercase tracking-wider">
+                  <div className="p-5 rounded-2xl bg-[#232822]/95 border border-[#E5C15E]/30 text-white space-y-1.5 animate-wrapped-text wrapped-delay-2">
+                    <div className="text-xs font-display font-bold text-[#E5C15E] uppercase tracking-wider">
                       Level {snapshot.growth.currentLevel}
                     </div>
-                    <div className="font-book text-2xl tablet:text-3xl font-bold">
+                    <div className="font-book text-2xl tablet:text-3xl font-bold text-[#FFF6D8]">
                       {snapshot.growth.levelTitle}
                     </div>
                     <div className="text-xs tablet:text-sm text-[#DCECB8]/85 tabular-nums">
@@ -714,33 +699,33 @@ export function WrappedBookView({
                   </div>
 
                   <div className="grid grid-cols-2 gap-3 tabular-nums">
-                    <div className="p-4 rounded-2xl bg-white border border-[#D5E4B6]">
-                      <div className="text-xs text-[#6F7B68] font-medium">Best Login Streak</div>
-                      <div className="font-display text-2xl font-bold text-[#C27C0A] mt-1">
+                    <div className="p-4 rounded-2xl bg-[#232822]/90 border border-white/10">
+                      <div className="text-xs text-[#DCECB8]/70 font-medium">Best Login Streak</div>
+                      <div className="font-display text-2xl font-bold text-[#E5C15E] mt-1">
                         {snapshot.growth.bestStreak} Hari
                       </div>
                     </div>
-                    <div className="p-4 rounded-2xl bg-white border border-[#D5E4B6]">
-                      <div className="text-xs text-[#6F7B68] font-medium">Streak Saat Ini</div>
-                      <div className="font-display text-2xl font-bold text-[#20251D] mt-1">
+                    <div className="p-4 rounded-2xl bg-[#232822]/90 border border-white/10">
+                      <div className="text-xs text-[#DCECB8]/70 font-medium">Streak Saat Ini</div>
+                      <div className="font-display text-2xl font-bold text-white mt-1">
                         {snapshot.growth.currentStreak} Hari
                       </div>
                     </div>
-                    <div className="p-4 rounded-2xl bg-white border border-[#D5E4B6]">
-                      <div className="text-xs text-[#6F7B68] font-medium">Badge Streak</div>
-                      <div className="font-display text-2xl font-bold text-[#3E7B27] mt-1">
+                    <div className="p-4 rounded-2xl bg-[#232822]/90 border border-white/10">
+                      <div className="text-xs text-[#DCECB8]/70 font-medium">Badge Streak</div>
+                      <div className="font-display text-2xl font-bold text-[#B5D45D] mt-1">
                         {snapshot.growth.achievementsCount}
                       </div>
                     </div>
-                    <div className="p-4 rounded-2xl bg-white border border-[#D5E4B6]">
-                      <div className="text-xs text-[#6F7B68] font-medium">Materi Selesai</div>
-                      <div className="font-display text-2xl font-bold text-[#20251D] mt-1">
+                    <div className="p-4 rounded-2xl bg-[#232822]/90 border border-white/10">
+                      <div className="text-xs text-[#DCECB8]/70 font-medium">Materi Selesai</div>
+                      <div className="font-display text-2xl font-bold text-white mt-1">
                         {snapshot.growth.materialsPercent}%
                       </div>
                     </div>
                   </div>
 
-                  <p className="text-sm text-[#4E5849] leading-relaxed animate-wrapped-text wrapped-delay-4">
+                  <p className="text-sm text-[#F5FAEA]/85 leading-relaxed animate-wrapped-text wrapped-delay-4">
                     {snapshot.growth.message}
                   </p>
                 </div>
@@ -748,7 +733,7 @@ export function WrappedBookView({
 
               {slideIndex === 5 && (
                 <div className="space-y-5">
-                  <h2 className="font-book text-2xl tablet:text-4xl font-bold text-[#20251D] leading-tight [text-wrap:balance] animate-wrapped-text wrapped-delay-1">
+                  <h2 className="font-book text-2xl tablet:text-4xl font-bold text-[#FFF6D8] leading-tight [text-wrap:balance] animate-wrapped-text wrapped-delay-1">
                     Hal yang Paling Membanggakan Darimu
                   </h2>
 
@@ -756,22 +741,22 @@ export function WrappedBookView({
                     {snapshot.honors.map((honor, idx) => (
                       <div
                         key={honor.id}
-                        className={`p-4 rounded-2xl bg-white border border-[#D5E4B6] flex items-start justify-between gap-4 animate-wrapped-text wrapped-delay-${Math.min(idx + 2, 6)}`}
+                        className={`p-4 rounded-2xl bg-[#232822]/90 border border-[#E5C15E]/25 flex items-start justify-between gap-4 animate-wrapped-text wrapped-delay-${Math.min(idx + 2, 6)}`}
                       >
                         <div className="flex items-start gap-3 min-w-0">
-                          <div className="w-9 h-9 rounded-xl bg-[#DCECB8] text-[#2D6818] flex items-center justify-center shrink-0 mt-0.5">
+                          <div className="w-9 h-9 rounded-xl bg-[#E5C15E]/15 text-[#E5C15E] flex items-center justify-center shrink-0 mt-0.5">
                             <Award className="w-4 h-4" />
                           </div>
                           <div className="min-w-0">
-                            <div className="font-display text-sm tablet:text-base font-bold text-[#20251D]">
+                            <div className="font-display text-sm tablet:text-base font-bold text-white">
                               {honor.title}
                             </div>
-                            <p className="text-xs tablet:text-sm text-[#4E5849] mt-0.5 leading-relaxed">
+                            <p className="text-xs tablet:text-sm text-[#DCECB8]/80 mt-0.5 leading-relaxed">
                               {honor.description}
                             </p>
                           </div>
                         </div>
-                        <span className="font-display text-xs font-bold text-[#3E7B27] tabular-nums whitespace-nowrap shrink-0 pt-1">
+                        <span className="font-display text-xs font-bold text-[#B5D45D] tabular-nums whitespace-nowrap shrink-0 pt-1">
                           {honor.metric}
                         </span>
                       </div>
@@ -946,13 +931,7 @@ export function WrappedBookView({
             </div>
 
             {/* Sheet Footer */}
-            <div
-              className={`relative pt-4 border-t flex items-center justify-between gap-3 text-[11px] ${
-                isDarkPage
-                  ? 'border-[#DCECB8]/15 text-[#DCECB8]/65'
-                  : 'border-[#D5E4B6] text-[#6F7B68]'
-              }`}
-            >
+            <div className="relative pt-4 border-t border-[#DCECB8]/15 flex items-center justify-between gap-3 text-[11px] text-[#DCECB8]/65">
               <span className="truncate">{snapshot.student.fullName}</span>
               <span className="tabular-nums shrink-0">{snapshot.student.className}</span>
             </div>
@@ -962,7 +941,7 @@ export function WrappedBookView({
 
       {/* Bottom Book Navigation Footer */}
       <footer className="relative z-20 shrink-0 px-4 tablet:px-8 py-4 border-t border-white/10 bg-[#101210]/95">
-        {!isLast && (
+        {!isLast && !hasReachedEnd && (
           <div
             aria-hidden="true"
             className="absolute inset-x-0 top-0 h-[2px] bg-white/10 overflow-hidden"
@@ -977,7 +956,7 @@ export function WrappedBookView({
           {/* Progress dots */}
           <div className="flex items-center justify-center gap-2" role="tablist" aria-label="Pilih lembar Wrapped">
             {WRAPPED_SLIDE_TITLES.map((title, idx) => {
-              const lockedForward = idx > slideIndex && secondsLeft > 0;
+              const lockedForward = !hasReachedEnd && idx > slideIndex && secondsLeft > 0;
               return (
                 <button
                   key={title}

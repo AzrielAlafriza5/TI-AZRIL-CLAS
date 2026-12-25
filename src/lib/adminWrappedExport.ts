@@ -179,17 +179,17 @@ function drawStatBox(
   label: string,
   value: string,
   sublabel: string,
-  accentColor = '#20251D'
+  accentColor = '#FFFFFF'
 ) {
-  ctx.fillStyle = '#FFFFFF';
+  ctx.fillStyle = 'rgba(35, 40, 34, 0.92)';
   drawRoundedRect(ctx, x, y, w, h, 24);
   ctx.fill();
-  ctx.strokeStyle = '#D5E4B6';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
   ctx.lineWidth = 2;
   ctx.stroke();
 
   ctx.font = '600 20px "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.fillStyle = '#6F7B68';
+  ctx.fillStyle = 'rgba(220, 236, 184, 0.74)';
   ctx.fillText(label, x + 30, y + 48);
 
   ctx.font = '700 52px "Plus Jakarta Sans", system-ui, sans-serif';
@@ -198,7 +198,7 @@ function drawStatBox(
 
   if (sublabel) {
     ctx.font = '500 19px "Inter", system-ui, sans-serif';
-    ctx.fillStyle = '#4E5849';
+    ctx.fillStyle = 'rgba(220, 236, 184, 0.78)';
     ctx.fillText(sublabel, x + 30, y + 148);
   }
 }
@@ -220,7 +220,8 @@ export async function renderAdminWrappedSlideDataUrl(
   if (!ctx) throw new Error('Canvas tidak tersedia di browser ini.');
 
   const total = ADMIN_WRAPPED_SLIDE_TITLES.length;
-  const isDark = slideIndex === 0 || slideIndex === 6;
+  const isDark = true;
+  const isCoverOrFinal = slideIndex === 0 || slideIndex === 6;
 
   drawBookFrame(
     ctx,
@@ -233,7 +234,7 @@ export async function renderAdminWrappedSlideDataUrl(
     snapshot.editionTitle
   );
 
-  if (isDark) {
+  if (isCoverOrFinal) {
     const coverImg = await loadRasterImage(WRAPPED_COVER_PLATE.src);
     if (coverImg) {
       ctx.save();
@@ -255,31 +256,34 @@ export async function renderAdminWrappedSlideDataUrl(
     const plate = ADMIN_WRAPPED_CHAPTER_PLATES[slideIndex];
     const plateImg = await loadRasterImage(plate.src);
     if (plateImg) {
+      const pw = 368;
+      const ph = 152;
+      const px = W - 100 - pw;
+      const py = 174;
+
+      // Warm parchment museum plate frame on dark obsidian cloth
       ctx.save();
-      const pw = 408;
-      const ph = 186;
-      const px = W - 96 - pw;
-      const py = 166;
-      drawRoundedRect(ctx, px, py, pw, ph, 20);
+      drawRoundedRect(ctx, px, py, pw, ph, 16);
+      ctx.fillStyle = '#EDE7D9';
+      ctx.fill();
       ctx.clip();
       ctx.globalCompositeOperation = 'multiply';
-      ctx.globalAlpha = 0.34;
+      ctx.globalAlpha = 0.94;
       ctx.drawImage(plateImg, px, py, pw, ph);
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = 1;
-      const wash = ctx.createLinearGradient(px, py, px + pw, py);
-      wash.addColorStop(0, 'rgba(251, 249, 244, 0.85)');
-      wash.addColorStop(0.45, 'rgba(251, 249, 244, 0.18)');
-      wash.addColorStop(1, 'rgba(251, 249, 244, 0)');
-      ctx.fillStyle = wash;
-      ctx.fillRect(px, py, pw, ph);
       ctx.restore();
 
       ctx.save();
+      drawRoundedRect(ctx, px, py, pw, ph, 16);
+      ctx.strokeStyle = 'rgba(229, 193, 94, 0.40)';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
       ctx.textAlign = 'right';
       ctx.font = 'italic 400 13px "Fraunces", Georgia, serif';
-      ctx.fillStyle = 'rgba(100, 93, 78, 0.72)';
-      ctx.fillText(plate.caption, W - 100, py + ph + 16);
+      ctx.fillStyle = 'rgba(220, 236, 184, 0.78)';
+      ctx.fillText(plate.caption, W - 100, py + ph + 18);
       ctx.textAlign = 'left';
       ctx.restore();
     }
@@ -325,19 +329,19 @@ export async function renderAdminWrappedSlideDataUrl(
     wrapText(ctx, snapshot.closingQuote, 145, H - 318, W - 290, 40, 3);
   } else if (slideIndex === 1) {
     ctx.font = '600 22px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillStyle = '#3E7B27';
+    ctx.fillStyle = '#E5C15E';
     ctx.fillText('BAB 01  ·  JANGKAUAN & KEHADIRAN KELAS', 100, 240);
 
     ctx.font = '700 56px "Fraunces", Georgia, serif';
-    ctx.fillStyle = '#20251D';
+    ctx.fillStyle = '#FFF6D8';
     let y = wrapText(ctx, snapshot.attendance.headline, 100, 320, W - 200, 66, 2);
 
     ctx.font = '800 160px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillStyle = '#2D6818';
+    ctx.fillStyle = '#B5D45D';
     ctx.fillText(`${snapshot.attendance.rate}%`, 100, y + 148);
 
     ctx.font = '600 25px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillStyle = '#4E5849';
+    ctx.fillStyle = 'rgba(220, 236, 184, 0.82)';
     ctx.fillText(
       `Kehadiran Keseluruhan  ·  ${snapshot.attendance.hadir.toLocaleString('id-ID')} dari ${snapshot.attendance.totalRecords.toLocaleString('id-ID')} catatan`,
       100,
@@ -346,29 +350,29 @@ export async function renderAdminWrappedSlideDataUrl(
 
     const cardY = y + 256;
     const boxW = (W - 224) / 2;
-    drawStatBox(ctx, 100, cardY, boxW, 180, 'Sesi Pertemuan', `${snapshot.attendance.meetingsRecorded}`, 'Tercatat di sistem', '#171A17');
-    drawStatBox(ctx, 124 + boxW, cardY, boxW, 180, 'Sesi Luring', `${snapshot.attendance.offlineSessionsCount}`, 'Jadwal dibuat', '#3E7B27');
-    drawStatBox(ctx, 100, cardY + 204, boxW, 180, 'Izin & Sakit', `${snapshot.attendance.izin + snapshot.attendance.sakit}`, `${snapshot.attendance.izin} Izin · ${snapshot.attendance.sakit} Sakit`, '#C27C0A');
-    drawStatBox(ctx, 124 + boxW, cardY + 204, boxW, 180, 'Kelas Paling Rajin', snapshot.attendance.topClassRate !== null ? `${snapshot.attendance.topClassRate}%` : '—', snapshot.attendance.topClassName ?? 'Menunggu data', '#2D6818');
+    drawStatBox(ctx, 100, cardY, boxW, 180, 'Sesi Pertemuan', `${snapshot.attendance.meetingsRecorded}`, 'Tercatat di sistem', '#FFFFFF');
+    drawStatBox(ctx, 124 + boxW, cardY, boxW, 180, 'Sesi Luring', `${snapshot.attendance.offlineSessionsCount}`, 'Jadwal dibuat', '#B5D45D');
+    drawStatBox(ctx, 100, cardY + 204, boxW, 180, 'Izin & Sakit', `${snapshot.attendance.izin + snapshot.attendance.sakit}`, `${snapshot.attendance.izin} Izin · ${snapshot.attendance.sakit} Sakit`, '#E5C15E');
+    drawStatBox(ctx, 124 + boxW, cardY + 204, boxW, 180, 'Kelas Paling Rajin', snapshot.attendance.topClassRate !== null ? `${snapshot.attendance.topClassRate}%` : '—', snapshot.attendance.topClassName ?? 'Menunggu data', '#B5D45D');
 
     ctx.font = '500 26px "Inter", system-ui, sans-serif';
-    ctx.fillStyle = '#20251D';
+    ctx.fillStyle = 'rgba(245, 250, 234, 0.88)';
     wrapText(ctx, snapshot.attendance.message, 100, cardY + 450, W - 200, 40, 4);
   } else if (slideIndex === 2) {
     ctx.font = '600 22px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillStyle = '#3E7B27';
+    ctx.fillStyle = '#E5C15E';
     ctx.fillText('BAB 02  ·  TUGAS, KARYA & PENILAIAN', 100, 240);
 
     ctx.font = '700 54px "Fraunces", Georgia, serif';
-    ctx.fillStyle = '#20251D';
+    ctx.fillStyle = '#FFF6D8';
     let y = wrapText(ctx, snapshot.assignments.headline, 100, 320, W - 200, 64, 2);
 
     ctx.font = '800 148px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillStyle = '#171A17';
+    ctx.fillStyle = '#FFFFFF';
     ctx.fillText(`${snapshot.assignments.gradingRate}%`, 100, y + 140);
 
     ctx.font = '600 25px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillStyle = '#4E5849';
+    ctx.fillStyle = 'rgba(220, 236, 184, 0.82)';
     ctx.fillText(
       `Kiriman Dinilai (${snapshot.assignments.gradedSubmissions} dari ${snapshot.assignments.totalSubmissions} tugas masuk)`,
       100,
@@ -377,17 +381,21 @@ export async function renderAdminWrappedSlideDataUrl(
 
     const cardY = y + 248;
     const boxW = (W - 224) / 2;
-    drawStatBox(ctx, 100, cardY, boxW, 180, 'Tugas Diterbitkan', `${snapshot.assignments.totalAssignments}`, 'Untuk semua kelas', '#171A17');
-    drawStatBox(ctx, 124 + boxW, cardY, boxW, 180, 'Rata-Rata Nilai', snapshot.assignments.avgScore !== null ? `${snapshot.assignments.avgScore}` : '—', 'Seluruh kelas', '#3E7B27');
+    drawStatBox(ctx, 100, cardY, boxW, 180, 'Tugas Diterbitkan', `${snapshot.assignments.totalAssignments}`, 'Untuk semua kelas', '#FFFFFF');
+    drawStatBox(ctx, 124 + boxW, cardY, boxW, 180, 'Rata-Rata Nilai', snapshot.assignments.avgScore !== null ? `${snapshot.assignments.avgScore}` : '—', 'Seluruh kelas', '#B5D45D');
 
-    ctx.fillStyle = '#DCECB8';
+    ctx.fillStyle = 'rgba(36, 44, 31, 0.94)';
     drawRoundedRect(ctx, 100, cardY + 206, W - 200, 155, 24);
     ctx.fill();
+    ctx.strokeStyle = 'rgba(181, 212, 93, 0.34)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
     ctx.font = '600 20px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillStyle = '#3E7B27';
+    ctx.fillStyle = '#B5D45D';
     ctx.fillText('TUGAS PALING BANYAK DIKUMPULKAN', 136, cardY + 256);
     ctx.font = '700 31px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillStyle = '#171A17';
+    ctx.fillStyle = '#FFFFFF';
     wrapText(
       ctx,
       snapshot.assignments.popularAssignmentTitle
@@ -401,28 +409,28 @@ export async function renderAdminWrappedSlideDataUrl(
     );
 
     ctx.font = '500 26px "Inter", system-ui, sans-serif';
-    ctx.fillStyle = '#20251D';
+    ctx.fillStyle = 'rgba(245, 250, 234, 0.88)';
     wrapText(ctx, snapshot.assignments.message, 100, cardY + 432, W - 200, 40, 4);
   } else if (slideIndex === 3) {
     ctx.font = '600 22px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillStyle = '#3E7B27';
+    ctx.fillStyle = '#E5C15E';
     ctx.fillText('BAB 03  ·  ENERGI, POIN & MATERI', 100, 240);
 
     ctx.font = '700 54px "Fraunces", Georgia, serif';
-    ctx.fillStyle = '#20251D';
+    ctx.fillStyle = '#FFF6D8';
     let y = wrapText(ctx, snapshot.engagement.headline, 100, 320, W - 200, 64, 2);
 
     ctx.font = '800 132px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillStyle = '#2D6818';
+    ctx.fillStyle = '#B5D45D';
     ctx.fillText(`${snapshot.engagement.totalPointsAwarded.toLocaleString('id-ID')}`, 100, y + 130);
 
     ctx.font = '600 25px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillStyle = '#4E5849';
+    ctx.fillStyle = 'rgba(220, 236, 184, 0.82)';
     ctx.fillText('Total Poin Akademik yang Disalurkan', 100, y + 182);
 
     const cardY = y + 232;
     const boxW = (W - 224) / 2;
-    drawStatBox(ctx, 100, cardY, boxW, 174, 'Materi Terbit', `${snapshot.engagement.totalMaterials}`, `${snapshot.engagement.materialsCompleted} selesai dibaca`, '#171A17');
+    drawStatBox(ctx, 100, cardY, boxW, 174, 'Materi Terbit', `${snapshot.engagement.totalMaterials}`, `${snapshot.engagement.materialsCompleted} selesai dibaca`, '#FFFFFF');
     drawStatBox(
       ctx,
       124 + boxW,
@@ -434,7 +442,7 @@ export async function renderAdminWrappedSlideDataUrl(
       snapshot.engagement.topStudentName
         ? `${snapshot.engagement.topStudentName.slice(0, 18)} (${snapshot.engagement.topStudentClass})`
         : 'Belum ada poin',
-      '#3E7B27'
+      '#E5C15E'
     );
 
     const items = [
@@ -445,42 +453,46 @@ export async function renderAdminWrappedSlideDataUrl(
     ];
     let ly = cardY + 220;
     for (const it of items) {
-      ctx.fillStyle = '#FFFFFF';
+      ctx.fillStyle = 'rgba(35, 40, 34, 0.90)';
       drawRoundedRect(ctx, 100, ly, W - 200, 66, 16);
       ctx.fill();
-      ctx.strokeStyle = '#D5E4B6';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.10)';
       ctx.lineWidth = 1.5;
       ctx.stroke();
 
       ctx.font = '600 22px "Inter", system-ui, sans-serif';
-      ctx.fillStyle = '#20251D';
+      ctx.fillStyle = '#FFFFFF';
       ctx.fillText(it.label, 128, ly + 41);
 
       ctx.textAlign = 'right';
       ctx.font = '700 24px "Plus Jakarta Sans", system-ui, sans-serif';
-      ctx.fillStyle = '#3E7B27';
+      ctx.fillStyle = '#B5D45D';
       ctx.fillText(`${it.val >= 0 ? '+' : ''}${it.val.toLocaleString('id-ID')}`, W - 128, ly + 41);
       ctx.textAlign = 'left';
       ly += 80;
     }
 
     ctx.font = '500 25px "Inter", system-ui, sans-serif';
-    ctx.fillStyle = '#20251D';
+    ctx.fillStyle = 'rgba(245, 250, 234, 0.88)';
     wrapText(ctx, snapshot.engagement.message, 100, ly + 36, W - 200, 38, 3);
   } else if (slideIndex === 4) {
     ctx.font = '600 22px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillStyle = '#3E7B27';
+    ctx.fillStyle = '#E5C15E';
     ctx.fillText('BAB 04  ·  STATUS KELAS & AKTIVITAS ADMIN', 100, 240);
 
     ctx.font = '700 54px "Fraunces", Georgia, serif';
-    ctx.fillStyle = '#20251D';
+    ctx.fillStyle = '#FFF6D8';
     let y = wrapText(ctx, snapshot.operations.headline, 100, 320, W - 200, 64, 2);
 
-    ctx.fillStyle = '#171A17';
+    ctx.fillStyle = 'rgba(36, 44, 31, 0.94)';
     drawRoundedRect(ctx, 100, y + 36, W - 200, 200, 28);
     ctx.fill();
+    ctx.strokeStyle = 'rgba(229, 193, 94, 0.30)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
     ctx.font = '600 20px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillStyle = '#B5D45D';
+    ctx.fillStyle = '#E5C15E';
     ctx.fillText('SEBARAN STATUS MAHASISWA', 142, y + 90);
     ctx.font = '700 44px "Plus Jakarta Sans", system-ui, sans-serif';
     ctx.fillStyle = '#FFFFFF';
@@ -488,44 +500,44 @@ export async function renderAdminWrappedSlideDataUrl(
 
     const cardY = y + 272;
     const boxW = (W - 224) / 2;
-    drawStatBox(ctx, 100, cardY, boxW, 184, 'Edisi Wrapped', `${snapshot.operations.wrappedEditionsPublished}`, `${snapshot.operations.wrappedTotalOpened} kali dibuka`, '#171A17');
-    drawStatBox(ctx, 124 + boxW, cardY, boxW, 184, 'Impor Excel', `${snapshot.operations.excelImportsCount}`, 'Riwayat pembaruan', '#3E7B27');
-    drawStatBox(ctx, 100, cardY + 208, boxW, 184, 'Hari Aktif Mahasiswa', `${snapshot.operations.totalLoginDays.toLocaleString('id-ID')}`, 'Akumulasi login', '#C27C0A');
-    drawStatBox(ctx, 124 + boxW, cardY + 208, boxW, 184, 'Aksi Pengelolaan', `${snapshot.operations.auditActionsCount.toLocaleString('id-ID')}`, 'Tercatat di sistem', '#20251D');
+    drawStatBox(ctx, 100, cardY, boxW, 184, 'Edisi Wrapped', `${snapshot.operations.wrappedEditionsPublished}`, `${snapshot.operations.wrappedTotalOpened} kali dibuka`, '#FFFFFF');
+    drawStatBox(ctx, 124 + boxW, cardY, boxW, 184, 'Impor Excel', `${snapshot.operations.excelImportsCount}`, 'Riwayat pembaruan', '#B5D45D');
+    drawStatBox(ctx, 100, cardY + 208, boxW, 184, 'Hari Aktif Mahasiswa', `${snapshot.operations.totalLoginDays.toLocaleString('id-ID')}`, 'Akumulasi login', '#E5C15E');
+    drawStatBox(ctx, 124 + boxW, cardY + 208, boxW, 184, 'Aksi Pengelolaan', `${snapshot.operations.auditActionsCount.toLocaleString('id-ID')}`, 'Tercatat di sistem', '#FFFFFF');
 
     ctx.font = '500 26px "Inter", system-ui, sans-serif';
-    ctx.fillStyle = '#20251D';
+    ctx.fillStyle = 'rgba(245, 250, 234, 0.88)';
     wrapText(ctx, snapshot.operations.message, 100, cardY + 462, W - 200, 40, 4);
   } else if (slideIndex === 5) {
     ctx.font = '600 22px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillStyle = '#3E7B27';
+    ctx.fillStyle = '#E5C15E';
     ctx.fillText('BAB 05  ·  JEJAK PALING MEMBANGGAKAN', 100, 240);
 
     ctx.font = '700 54px "Fraunces", Georgia, serif';
-    ctx.fillStyle = '#20251D';
+    ctx.fillStyle = '#FFF6D8';
     let y = wrapText(ctx, 'Sorotan Perjalanan Mengajarmu', 100, 320, W - 200, 64, 2);
 
     let hy = y + 44;
     for (const honor of snapshot.honors.slice(0, 4)) {
-      ctx.fillStyle = '#FFFFFF';
+      ctx.fillStyle = 'rgba(35, 40, 34, 0.92)';
       drawRoundedRect(ctx, 100, hy, W - 200, 152, 24);
       ctx.fill();
-      ctx.strokeStyle = '#D5E4B6';
+      ctx.strokeStyle = 'rgba(229, 193, 94, 0.28)';
       ctx.lineWidth = 2;
       ctx.stroke();
 
       ctx.font = '700 30px "Plus Jakarta Sans", system-ui, sans-serif';
-      ctx.fillStyle = '#171A17';
+      ctx.fillStyle = '#FFFFFF';
       ctx.fillText(honor.title, 138, hy + 62);
 
       ctx.textAlign = 'right';
       ctx.font = '700 24px "Plus Jakarta Sans", system-ui, sans-serif';
-      ctx.fillStyle = '#3E7B27';
+      ctx.fillStyle = '#E5C15E';
       ctx.fillText(honor.metric, W - 138, hy + 62);
       ctx.textAlign = 'left';
 
       ctx.font = '500 23px "Inter", system-ui, sans-serif';
-      ctx.fillStyle = '#4E5849';
+      ctx.fillStyle = 'rgba(220, 236, 184, 0.82)';
       wrapText(ctx, honor.description, 138, hy + 108, W - 276, 32, 2);
       hy += 178;
     }
