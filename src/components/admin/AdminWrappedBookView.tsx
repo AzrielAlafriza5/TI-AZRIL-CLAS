@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  ArrowUp,
   Award,
   BookOpen,
   Check,
@@ -19,6 +20,7 @@ import {
   buildAdminWrappedSlideFileName,
   renderAdminWrappedSlideDataUrl,
 } from '../../lib/adminWrappedExport.ts';
+import { ADMIN_WRAPPED_MEDAL_TIERS_TOP_DOWN } from '../../lib/wrappedMedals.ts';
 import { triggerImageDownload } from '../../lib/wrappedExport.ts';
 import {
   ADMIN_WRAPPED_CHAPTER_PLATES,
@@ -363,30 +365,116 @@ export function AdminWrappedBookView({
               )}
 
               {slideIndex === 0 && (
-                <div className="space-y-6">
-                  <div className="text-xs font-display font-semibold text-[#E5C15E] tracking-wide animate-wrapped-text wrapped-delay-1">
-                    {snapshot.periodLabel}
+                <div className="space-y-4">
+                  <div className="space-y-2.5">
+                    <div className="text-xs font-display font-semibold text-[#E5C15E] tracking-wide animate-wrapped-text wrapped-delay-1">
+                      {snapshot.periodLabel}
+                    </div>
+                    <h1 className="font-book text-3xl tablet:text-[42px] font-bold leading-[1.1] tracking-tight text-white [text-wrap:balance] animate-wrapped-text wrapped-delay-2">
+                      {snapshot.editionTitle}
+                    </h1>
+                    <div className="w-16 h-1 bg-[#E5C15E] rounded-full animate-wrapped-text wrapped-delay-3" />
+                    <div className="space-y-0.5 pt-0.5 animate-wrapped-text wrapped-delay-3">
+                      <div className="text-xs text-[#DCECB8]/75">
+                        Edisi Khusus Pengajar &amp; Administrator
+                      </div>
+                      <div className="font-display text-xl tablet:text-2xl font-bold text-white leading-snug">
+                        {snapshot.admin.fullName}
+                      </div>
+                      <div className="text-xs text-[#DCECB8]/80 tabular-nums">
+                        {snapshot.overview.totalPrograms} Program Studi ·{' '}
+                        {snapshot.overview.totalClasses} Kelas · {snapshot.overview.totalStudents}{' '}
+                        Mahasiswa
+                      </div>
+                    </div>
                   </div>
-                  <h1 className="font-book text-3xl tablet:text-5xl font-bold leading-[1.12] tracking-tight text-white [text-wrap:balance] animate-wrapped-text wrapped-delay-2">
-                    {snapshot.editionTitle}
-                  </h1>
-                  <div className="w-16 h-1 bg-[#E5C15E] rounded-full animate-wrapped-text wrapped-delay-3" />
-                  <div className="space-y-1.5 animate-wrapped-text wrapped-delay-4">
-                    <div className="text-xs text-[#DCECB8]/75">
-                      Kilas balik perjalanan mengajar &amp; mengelola kelas untuk
+
+                  {/* Showcase: All 5 Distinct Admin Medals & Educator Familiar Animals (#1 Top to #5 Base) */}
+                  <div className="rounded-2xl bg-[#20251F]/95 border border-[#E5C15E]/30 p-3.5 tablet:p-4 space-y-2.5 animate-wrapped-text wrapped-delay-4">
+                    <div className="flex items-start justify-between gap-2 pb-2 border-b border-white/10">
+                      <div className="min-w-0">
+                        <div className="font-display text-[11px] font-bold tracking-[0.14em] uppercase text-[#E5C15E]">
+                          Medali &amp; Familiar Khusus Pengajar
+                        </div>
+                        <p className="text-[11px] text-[#DCECB8]/75 mt-0.5 leading-snug">
+                          Eksklusif untuk admin &amp; pengajar — berbeda dari medali mahasiswa. Diurutkan dari #1 paling atas hingga #5.
+                        </p>
+                      </div>
+                      <div className="shrink-0 flex items-center gap-1 text-[10px] font-display font-semibold text-[#E5C15E] uppercase tracking-wider pt-0.5">
+                        <ArrowUp className="w-3 h-3" />
+                        <span>#1 Atas</span>
+                      </div>
                     </div>
-                    <div className="font-display text-2xl tablet:text-3xl font-bold text-white leading-snug">
-                      {snapshot.admin.fullName}
-                    </div>
-                    <div className="text-xs tablet:text-sm text-[#DCECB8]/85 tabular-nums">
-                      {snapshot.overview.totalPrograms} Program Studi ·{' '}
-                      {snapshot.overview.totalClasses} Kelas · {snapshot.overview.totalStudents}{' '}
-                      Mahasiswa
+
+                    <ol className="space-y-1.5" aria-label="Urutan familiar hewan khusus pengajar dari nomor 1 sampai 5">
+                      {ADMIN_WRAPPED_MEDAL_TIERS_TOP_DOWN.map((medal) => {
+                        const isTop = medal.tier === 1;
+                        const isBottom = medal.tier === 5;
+                        return (
+                          <li
+                            key={medal.id}
+                            className={`flex items-center gap-3 px-2.5 py-1.5 rounded-xl border ${
+                              isTop
+                                ? 'bg-[#2C2416]/85 border-[#E5C15E]/45'
+                                : 'bg-[#171B16]/75 border-white/5'
+                            }`}
+                          >
+                            <div
+                              className={`w-6 text-center font-display text-xs font-extrabold tabular-nums shrink-0 ${
+                                isTop
+                                  ? 'text-[#E5C15E]'
+                                  : isBottom
+                                    ? 'text-[#B5D45D]'
+                                    : 'text-[#DCECB8]/75'
+                              }`}
+                            >
+                              {medal.tier}
+                            </div>
+
+                            <TitleStampArtwork
+                              titleId={medal.id}
+                              topText={medal.stampTopText}
+                              bottomText={medal.stampBottomText}
+                              className="w-9 h-9 tablet:w-10 tablet:h-10 shrink-0"
+                            />
+
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-baseline justify-between gap-2">
+                                <span
+                                  className={`font-display text-xs tablet:text-[13px] font-bold truncate ${
+                                    isTop ? 'text-[#FFF2C2]' : 'text-white'
+                                  }`}
+                                >
+                                  {medal.familiarName}
+                                </span>
+                                <span
+                                  className={`text-[10px] font-display font-semibold uppercase tracking-wider shrink-0 ${
+                                    isTop
+                                      ? 'text-[#E5C15E]'
+                                      : isBottom
+                                        ? 'text-[#B5D45D]'
+                                        : 'text-[#DCECB8]/60'
+                                  }`}
+                                >
+                                  {isTop ? 'Teratas' : isBottom ? 'Dasar' : `Urutan #${medal.tier}`}
+                                </span>
+                              </div>
+                              <div className="text-[11px] text-[#DCECB8]/80 leading-tight truncate">
+                                {medal.name} · <span className="text-[#DCECB8]/60">{medal.familiarMeaning}</span>
+                              </div>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ol>
+
+                    <div className="pt-1 flex items-center justify-between gap-2 text-[10px] text-[#DCECB8]/65">
+                      <span>▼ #5 Dasar (Penjaga Arah Kelas)</span>
+                      <span className="text-[#E5C15E]/90 font-medium text-right">
+                        Lihat medali pengajarmu di lembar terakhir
+                      </span>
                     </div>
                   </div>
-                  <p className="font-book text-base tablet:text-lg text-[#F5FAEA]/90 leading-relaxed pt-2 max-w-lg animate-wrapped-text wrapped-delay-5">
-                    {snapshot.closingQuote}
-                  </p>
                 </div>
               )}
 

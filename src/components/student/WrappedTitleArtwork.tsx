@@ -3,10 +3,10 @@ import {
   buildFamiliarAnimalSvgString,
   buildTitleStampSvgString,
 } from '../../lib/wrappedTitleSvg.ts';
-import type { WrappedTitleId } from '../../types/index.ts';
+import type { AnyWrappedTitleId } from '../../types/index.ts';
 
 interface TitleStampProps {
-  titleId: WrappedTitleId;
+  titleId: AnyWrappedTitleId;
   topText: string;
   bottomText: string;
   className?: string;
@@ -35,7 +35,7 @@ export function TitleStampArtwork({
 }
 
 interface FamiliarAnimalProps {
-  titleId: WrappedTitleId;
+  titleId: AnyWrappedTitleId;
   familiarName: string;
   className?: string;
 }

@@ -5,12 +5,10 @@ import type {
   AdminWrappedTitleId,
   WrappedHonorItem,
   WrappedSemesterTitle,
-  WrappedTitleId,
 } from '../src/types/index.ts';
 
 interface AdminTitleConfig {
   adminTitleId: AdminWrappedTitleId;
-  visualTitleId: WrappedTitleId; // Maps cleanly to existing circular SVG stamps & familiar animals
   name: string;
   familiarName: string;
   familiarMeaning: string;
@@ -22,56 +20,51 @@ interface AdminTitleConfig {
 const ADMIN_TITLE_CATALOG: Record<AdminWrappedTitleId, AdminTitleConfig> = {
   arsitek_kelas: {
     adminTitleId: 'arsitek_kelas',
-    visualTitleId: 'arsitek_pengetahuan',
     name: 'Arsitek Ekosistem Kelas',
-    familiarName: 'Burung Hantu',
-    familiarMeaning: 'Kebijaksanaan & ketelitian merancang ruang belajar',
+    familiarName: 'Rajawali',
+    familiarMeaning: 'Visi jauh & kebijaksanaan merancang ruang belajar',
     stampTopText: 'ARSITEK EKOSISTEM KELAS',
-    stampBottomText: 'KEBIJAKSANAAN & STRUKTUR',
+    stampBottomText: 'VISI & KEPEMIMPINAN',
     encouragement:
       'Struktur materi dan tugas yang kamu susun menjadi kompas berharga bagi mahasiswa—terus hadirkan pembelajaran yang jernih di semester depan.',
   },
   penilai_berdedikasi: {
     adminTitleId: 'penilai_berdedikasi',
-    visualTitleId: 'penjaga_konsistensi',
     name: 'Penilai Berdedikasi',
-    familiarName: 'Semut',
-    familiarMeaning: 'Ketekunan memeriksa setiap karya dengan saksama',
+    familiarName: 'Singa',
+    familiarMeaning: 'Ketegasan adil & wibawa dalam mengapresiasi karya',
     stampTopText: 'PENILAI BERDEDIKASI',
-    stampBottomText: 'KETEKUNAN & APRESIASI',
+    stampBottomText: 'ADIL & TELITI',
     encouragement:
       'Setiap umpan balik yang kamu berikan menumbuhkan kepercayaan diri mahasiswa—terima kasih atas ketelitianmu sepanjang periode ini.',
   },
   penggerak_semangat: {
     adminTitleId: 'penggerak_semangat',
-    visualTitleId: 'penggerak_kolaborasi',
     name: 'Penggerak Semangat Kelas',
-    familiarName: 'Lumba-lumba',
-    familiarMeaning: 'Energi positif & menghidupkan dialog belajar',
+    familiarName: 'Kuda',
+    familiarMeaning: 'Daya dorong & energi hangat menginspirasi kelas',
     stampTopText: 'PENGGERAK SEMANGAT',
-    stampBottomText: 'KOLABORASI & APRESIASI',
+    stampBottomText: 'ENERGI & INSPIRASI',
     encouragement:
       'Apresiasimu membuat ruang kelas terasa hidup dan hangat—terus nyalakan keberanian mahasiswa untuk bertanya dan berkarya.',
   },
   penjaga_ritme: {
     adminTitleId: 'penjaga_ritme',
-    visualTitleId: 'benteng_pantang_runtuh',
     name: 'Penjaga Ritme Kehadiran',
-    familiarName: 'Badak',
-    familiarMeaning: 'Keteguhan menjaga disiplin dan kebersamaan kelas',
+    familiarName: 'Gajah',
+    familiarMeaning: 'Keteguhan tenang & penopang budaya disiplin kelas',
     stampTopText: 'PENJAGA RITME KELAS',
-    stampBottomText: 'KETEGUHAN & DISIPLIN',
+    stampBottomText: 'KOKOH & KONSISTEN',
     encouragement:
       'Konsistensimu mendampingi pertemuan demi pertemuan membangun budaya disiplin yang kokoh—lanjutkan ritme hebat ini semester depan!',
   },
   nakhoda_pembelajaran: {
     adminTitleId: 'nakhoda_pembelajaran',
-    visualTitleId: 'penjelajah_bertumbuh',
     name: 'Nakhoda Pembelajaran',
-    familiarName: 'Penyu',
-    familiarMeaning: 'Tenang, bijak, dan konsisten membimbing arah',
+    familiarName: 'Paus',
+    familiarMeaning: 'Samudra ilmu yang tenang, lapang & membimbing arah',
     stampTopText: 'NAKHODA PEMBELAJARAN',
-    stampBottomText: 'TENANG & MEMBIMBING',
+    stampBottomText: 'BIJAK & MEMBIMBING',
     encouragement:
       'Setiap kelas yang kamu kelola membawa cerita bertumbuh tersendiri—semoga semester berikutnya dipenuhi pencapaian baru yang membanggakan.',
   },
@@ -448,7 +441,7 @@ export function buildAdminWrappedSnapshot(
       : `Seluruh infrastruktur kelas di IT AZRIL CLAS sudah siap kamu arahkan. Begitu aktivitas belajar, absensi, dan tugas berjalan, setiap pencapaian pengajaranmu akan dirangkum utuh di halaman ini.`;
 
   const semesterTitle: WrappedSemesterTitle = {
-    id: cfg.visualTitleId,
+    id: cfg.adminTitleId,
     name: cfg.name,
     familiarName: cfg.familiarName,
     familiarMeaning: cfg.familiarMeaning,

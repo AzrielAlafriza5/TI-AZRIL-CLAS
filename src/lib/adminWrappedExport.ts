@@ -10,6 +10,7 @@ import {
   drawCanvasPaperTexture,
   loadRasterImage,
 } from './wrappedPlates.ts';
+import { ADMIN_WRAPPED_MEDAL_TIERS_TOP_DOWN } from './wrappedMedals.ts';
 
 export const ADMIN_WRAPPED_SLIDE_TITLES: string[] = [
   'Sampul Pengajar',
@@ -290,43 +291,145 @@ export async function renderAdminWrappedSlideDataUrl(
   }
 
   if (slideIndex === 0) {
-    ctx.font = '600 24px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.font = '600 21px "Plus Jakarta Sans", system-ui, sans-serif';
     ctx.fillStyle = '#E5C15E';
-    ctx.fillText(snapshot.periodLabel, 100, 290);
+    ctx.fillText(snapshot.periodLabel || 'Edisi Khusus Pengajar', 100, 206);
 
-    ctx.font = '700 76px "Fraunces", Georgia, serif';
+    ctx.font = '700 58px "Fraunces", Georgia, serif';
     ctx.fillStyle = '#FFFFFF';
-    let y = wrapText(ctx, snapshot.editionTitle, 100, 395, W - 200, 90, 3);
+    let y = wrapText(ctx, snapshot.editionTitle, 100, 274, W - 200, 66, 2);
 
     ctx.fillStyle = '#E5C15E';
-    ctx.fillRect(100, y + 20, 120, 6);
+    ctx.fillRect(100, y - 4, 104, 5);
 
-    ctx.font = '500 26px "Inter", system-ui, sans-serif';
+    ctx.font = '500 20px "Inter", system-ui, sans-serif';
     ctx.fillStyle = 'rgba(220, 236, 184, 0.78)';
-    ctx.fillText('Edisi Khusus Pengajar & Administrator', 100, y + 98);
+    ctx.fillText('Edisi Khusus Pengajar & Administrator', 100, y + 36);
 
-    ctx.font = '700 56px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.font = '700 38px "Plus Jakarta Sans", system-ui, sans-serif';
     ctx.fillStyle = '#FFFFFF';
-    y = wrapText(ctx, snapshot.admin.fullName, 100, y + 170, W - 200, 66, 2);
+    y = wrapText(ctx, snapshot.admin.fullName, 100, y + 82, W - 200, 46, 1);
 
-    ctx.font = '500 26px "Inter", system-ui, sans-serif';
+    ctx.font = '500 19px "Inter", system-ui, sans-serif';
     ctx.fillStyle = '#DCECB8';
     ctx.fillText(
       `${snapshot.overview.totalPrograms} Prodi  ·  ${snapshot.overview.totalClasses} Kelas  ·  ${snapshot.overview.totalStudents} Mahasiswa`,
       100,
-      y + 30
+      y + 6
     );
 
-    ctx.fillStyle = '#232822';
-    drawRoundedRect(ctx, 100, H - 390, W - 200, 190, 28);
+    // 5 Distinct Admin Medals & Educator Familiar Ladder Panel
+    const panelY = Math.max(y + 42, 434);
+    const panelX = 92;
+    const panelW = W - 184;
+    const bottomLimit = H - 156;
+    const panelH = bottomLimit - panelY;
+
+    ctx.fillStyle = 'rgba(32, 37, 31, 0.94)';
+    drawRoundedRect(ctx, panelX, panelY, panelW, panelH, 28);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(229, 193, 94, 0.32)';
+    ctx.strokeStyle = 'rgba(229, 193, 94, 0.38)';
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    ctx.font = '500 26px "Fraunces", Georgia, serif';
-    ctx.fillStyle = '#F5FAEA';
-    wrapText(ctx, snapshot.closingQuote, 145, H - 318, W - 290, 40, 3);
+    ctx.font = '700 19px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.fillStyle = '#E5C15E';
+    ctx.fillText('MEDALI & FAMILIAR KHUSUS PENGAJAR', panelX + 34, panelY + 46);
+
+    ctx.textAlign = 'right';
+    ctx.font = '700 15px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.fillStyle = '#E5C15E';
+    ctx.fillText('▲ #1 PALING ATAS (1 → 5)', panelX + panelW - 34, panelY + 46);
+    ctx.textAlign = 'left';
+
+    ctx.font = '400 17px "Inter", system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(220, 236, 184, 0.78)';
+    ctx.fillText(
+      'Eksklusif untuk admin & pengajar — berbeda dari medali & familiar mahasiswa.',
+      panelX + 34,
+      panelY + 74
+    );
+
+    const medalImgs = await Promise.all(
+      ADMIN_WRAPPED_MEDAL_TIERS_TOP_DOWN.map((m) =>
+        loadSvgAsImage(
+          buildTitleStampSvgString(m.id, m.stampTopText, m.stampBottomText, `acov-${m.id}`)
+        )
+      )
+    );
+
+    const listTop = panelY + 102;
+    const listAvailH = panelH - 148;
+    const rowGap = 14;
+    const rowH = Math.min(104, Math.floor((listAvailH - rowGap * 4) / 5));
+
+    ADMIN_WRAPPED_MEDAL_TIERS_TOP_DOWN.forEach((medal, i) => {
+      const ry = listTop + i * (rowH + rowGap);
+      const isTop = medal.tier === 1;
+      const isBottom = medal.tier === 5;
+
+      ctx.fillStyle = isTop ? 'rgba(46, 36, 22, 0.94)' : 'rgba(22, 26, 21, 0.84)';
+      drawRoundedRect(ctx, panelX + 26, ry, panelW - 52, rowH, 18);
+      ctx.fill();
+      ctx.strokeStyle = isTop
+        ? 'rgba(229, 193, 94, 0.48)'
+        : isBottom
+          ? 'rgba(181, 212, 93, 0.25)'
+          : 'rgba(255, 255, 255, 0.08)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.font = '800 24px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.fillStyle = isTop ? '#E5C15E' : isBottom ? '#B5D45D' : 'rgba(220, 236, 184, 0.78)';
+      ctx.fillText(`${medal.tier}`, panelX + 60, ry + rowH / 2 + 8);
+      ctx.textAlign = 'left';
+
+      const iconSize = Math.min(68, rowH - 18);
+      ctx.drawImage(
+        medalImgs[i],
+        panelX + 90,
+        ry + (rowH - iconSize) / 2,
+        iconSize,
+        iconSize
+      );
+
+      const textX = panelX + 90 + iconSize + 20;
+      ctx.font = '700 24px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.fillStyle = isTop ? '#FFF2C2' : '#FFFFFF';
+      ctx.fillText(medal.familiarName, textX, ry + rowH / 2 - 4);
+
+      ctx.font = '500 17px "Inter", system-ui, sans-serif';
+      ctx.fillStyle = 'rgba(220, 236, 184, 0.82)';
+      wrapText(
+        ctx,
+        `${medal.name}  ·  ${medal.familiarMeaning}`,
+        textX,
+        ry + rowH / 2 + 22,
+        panelW - (textX - panelX) - 165,
+        22,
+        2
+      );
+
+      ctx.textAlign = 'right';
+      ctx.font = '700 14px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.fillStyle = isTop ? '#E5C15E' : isBottom ? '#B5D45D' : 'rgba(220, 236, 184, 0.6)';
+      ctx.fillText(
+        isTop ? 'TERATAS' : isBottom ? 'DASAR' : `URUTAN #${medal.tier}`,
+        panelX + panelW - 46,
+        ry + rowH / 2 + 5
+      );
+      ctx.textAlign = 'left';
+    });
+
+    ctx.font = '500 15px "Inter", system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(220, 236, 184, 0.7)';
+    ctx.fillText('▼ #5 Dasar (Penjaga Arah Kelas)', panelX + 34, panelY + panelH - 20);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#E5C15E';
+    ctx.fillText('Lihat medali pengajarmu di lembar terakhir', panelX + panelW - 34, panelY + panelH - 20);
+    ctx.textAlign = 'left';
   } else if (slideIndex === 1) {
     ctx.font = '600 22px "Plus Jakarta Sans", system-ui, sans-serif';
     ctx.fillStyle = '#E5C15E';

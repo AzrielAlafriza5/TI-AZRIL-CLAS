@@ -1,8 +1,24 @@
-import type { WrappedSnapshotData, WrappedTitleId } from '../types/index.ts';
+import type {
+  AdminWrappedTitleId,
+  WrappedSnapshotData,
+  WrappedTitleId,
+} from '../types/index.ts';
 
 export interface WrappedMedalTierInfo {
   id: WrappedTitleId;
-  /** Peringkat hierarki: 1 = paling bawah, 7 = paling atas */
+  /** Peringkat hierarki: 1 = paling atas (tertinggi), 7 = paling bawah (dasar) */
+  tier: number;
+  name: string;
+  familiarName: string;
+  familiarMeaning: string;
+  shortCriteria: string;
+  stampTopText: string;
+  stampBottomText: string;
+}
+
+export interface AdminWrappedMedalTierInfo {
+  id: AdminWrappedTitleId;
+  /** Peringkat hierarki pengajar: 1 = paling atas (tertinggi), 5 = dasar */
   tier: number;
   name: string;
   familiarName: string;
@@ -13,39 +29,39 @@ export interface WrappedMedalTierInfo {
 }
 
 /**
- * Daftar lengkap 7 medali gelar & urutan familiar hewan
- * dari tingkat paling bawah (1) menuju puncak (7).
+ * Daftar lengkap 7 medali gelar & urutan familiar hewan mahasiswa.
+ * Nomor 1 berada di paling atas (pencapaian tertinggi) hingga nomor 7 (dasar).
  */
-export const WRAPPED_MEDAL_TIERS_ASC: WrappedMedalTierInfo[] = [
+export const WRAPPED_MEDAL_TIERS_TOP_DOWN: WrappedMedalTierInfo[] = [
   {
-    id: 'penjelajah_bertumbuh',
+    id: 'kilat_deadline',
     tier: 1,
-    name: 'Penjelajah yang Bertumbuh',
-    familiarName: 'Penyu',
-    familiarMeaning: 'Pelan tapi pasti',
-    shortCriteria: 'Terus melangkah & bertumbuh',
-    stampTopText: 'PENJELAJAH BERTUMBUH',
-    stampBottomText: 'PELAN TAPI PASTI',
+    name: 'Sang Kilat Deadline',
+    familiarName: 'Cheetah',
+    familiarMeaning: 'Kecepatan & inisiatif',
+    shortCriteria: 'Tercepat mengumpulkan tugas',
+    stampTopText: 'SANG KILAT DEADLINE',
+    stampBottomText: 'KECEPATAN & INISIATIF',
   },
   {
-    id: 'ksatria_detik_terakhir',
+    id: 'arsitek_pengetahuan',
     tier: 2,
-    name: 'Ksatria Detik Terakhir',
-    familiarName: 'Kukang',
-    familiarMeaning: 'Santai tapi sampai',
-    shortCriteria: 'Tuntas tepat waktu di dekat tenggat',
-    stampTopText: 'KSATRIA DETIK TERAKHIR',
-    stampBottomText: 'TENANG & TEPAT WAKTU',
+    name: 'Arsitek Pengetahuan',
+    familiarName: 'Burung Hantu',
+    familiarMeaning: 'Kecerdasan & kualitas',
+    shortCriteria: 'Rata-rata nilai tertinggi',
+    stampTopText: 'ARSITEK PENGETAHUAN',
+    stampBottomText: 'KECERDASAN & KUALITAS',
   },
   {
-    id: 'penggerak_kolaborasi',
+    id: 'benteng_pantang_runtuh',
     tier: 3,
-    name: 'Penggerak Kolaborasi',
-    familiarName: 'Lumba-lumba',
-    familiarMeaning: 'Kerja sama & diskusi',
-    shortCriteria: 'Aktif berdiskusi & bertanya',
-    stampTopText: 'PENGGERAK KOLABORASI',
-    stampBottomText: 'KERJA SAMA & DISKUSI',
+    name: 'Benteng Pantang Runtuh',
+    familiarName: 'Badak',
+    familiarMeaning: 'Ketangguhan & tekad',
+    shortCriteria: 'Semua tugas tuntas walau menantang',
+    stampTopText: 'BENTENG PANTANG RUNTUH',
+    stampBottomText: 'KETANGGUHAN & TEKAD',
   },
   {
     id: 'penjaga_konsistensi',
@@ -58,44 +74,101 @@ export const WRAPPED_MEDAL_TIERS_ASC: WrappedMedalTierInfo[] = [
     stampBottomText: 'KETEKUNAN & DISIPLIN',
   },
   {
-    id: 'benteng_pantang_runtuh',
+    id: 'penggerak_kolaborasi',
     tier: 5,
-    name: 'Benteng Pantang Runtuh',
-    familiarName: 'Badak',
-    familiarMeaning: 'Ketangguhan & tekad',
-    shortCriteria: 'Semua tugas tuntas walau menantang',
-    stampTopText: 'BENTENG PANTANG RUNTUH',
-    stampBottomText: 'KETANGGUHAN & TEKAD',
+    name: 'Penggerak Kolaborasi',
+    familiarName: 'Lumba-lumba',
+    familiarMeaning: 'Kerja sama & diskusi',
+    shortCriteria: 'Aktif berdiskusi & bertanya',
+    stampTopText: 'PENGGERAK KOLABORASI',
+    stampBottomText: 'KERJA SAMA & DISKUSI',
   },
   {
-    id: 'arsitek_pengetahuan',
+    id: 'ksatria_detik_terakhir',
     tier: 6,
-    name: 'Arsitek Pengetahuan',
-    familiarName: 'Burung Hantu',
-    familiarMeaning: 'Kecerdasan & kualitas',
-    shortCriteria: 'Rata-rata nilai tertinggi',
-    stampTopText: 'ARSITEK PENGETAHUAN',
-    stampBottomText: 'KECERDASAN & KUALITAS',
+    name: 'Ksatria Detik Terakhir',
+    familiarName: 'Kukang',
+    familiarMeaning: 'Santai tapi sampai',
+    shortCriteria: 'Tuntas tepat waktu di dekat tenggat',
+    stampTopText: 'KSATRIA DETIK TERAKHIR',
+    stampBottomText: 'TENANG & TEPAT WAKTU',
   },
   {
-    id: 'kilat_deadline',
+    id: 'penjelajah_bertumbuh',
     tier: 7,
-    name: 'Sang Kilat Deadline',
-    familiarName: 'Cheetah',
-    familiarMeaning: 'Kecepatan & inisiatif',
-    shortCriteria: 'Tercepat mengumpulkan tugas',
-    stampTopText: 'SANG KILAT DEADLINE',
-    stampBottomText: 'KECEPATAN & INISIATIF',
+    name: 'Penjelajah yang Bertumbuh',
+    familiarName: 'Penyu',
+    familiarMeaning: 'Pelan tapi pasti',
+    shortCriteria: 'Terus melangkah & bertumbuh',
+    stampTopText: 'PENJELAJAH BERTUMBUH',
+    stampBottomText: 'PELAN TAPI PASTI',
   },
 ];
 
 /**
- * Urutan visual tangga dari paling atas (7 - Cheetah) ke paling bawah (1 - Penyu)
- * agar mahasiswa langsung melihat posisi tertinggi hingga dasar.
+ * Urutan dari dasar (Penyu) ke puncak (Cheetah) bila dibutuhkan.
  */
-export const WRAPPED_MEDAL_TIERS_TOP_DOWN: WrappedMedalTierInfo[] = [
-  ...WRAPPED_MEDAL_TIERS_ASC,
+export const WRAPPED_MEDAL_TIERS_ASC: WrappedMedalTierInfo[] = [
+  ...WRAPPED_MEDAL_TIERS_TOP_DOWN,
 ].reverse();
+
+/**
+ * Daftar 5 medali gelar & familiar hewan KHUSUS ADMIN / PENGAJAR.
+ * Sepenuhnya berbeda dari daftar medali dan hewan mahasiswa.
+ * Nomor 1 berada di paling atas hingga nomor 5.
+ */
+export const ADMIN_WRAPPED_MEDAL_TIERS_TOP_DOWN: AdminWrappedMedalTierInfo[] = [
+  {
+    id: 'arsitek_kelas',
+    tier: 1,
+    name: 'Arsitek Ekosistem Kelas',
+    familiarName: 'Rajawali',
+    familiarMeaning: 'Visi jauh & kebijaksanaan merancang ruang belajar',
+    shortCriteria: 'Merancang banyak tugas & materi terstruktur',
+    stampTopText: 'ARSITEK EKOSISTEM KELAS',
+    stampBottomText: 'VISI & KEPEMIMPINAN',
+  },
+  {
+    id: 'penilai_berdedikasi',
+    tier: 2,
+    name: 'Penilai Berdedikasi',
+    familiarName: 'Singa',
+    familiarMeaning: 'Ketegasan adil & wibawa dalam mengapresiasi karya',
+    shortCriteria: 'Persentase penilaian kiriman tugas tinggi',
+    stampTopText: 'PENILAI BERDEDIKASI',
+    stampBottomText: 'ADIL & TELITI',
+  },
+  {
+    id: 'penggerak_semangat',
+    tier: 3,
+    name: 'Penggerak Semangat Kelas',
+    familiarName: 'Kuda',
+    familiarMeaning: 'Daya dorong & energi hangat menginspirasi kelas',
+    shortCriteria: 'Aktif mengapresiasi diskusi & poin mahasiswa',
+    stampTopText: 'PENGGERAK SEMANGAT',
+    stampBottomText: 'ENERGI & INSPIRASI',
+  },
+  {
+    id: 'penjaga_ritme',
+    tier: 4,
+    name: 'Penjaga Ritme Kehadiran',
+    familiarName: 'Gajah',
+    familiarMeaning: 'Keteguhan tenang & penopang budaya disiplin kelas',
+    shortCriteria: 'Menjaga kehadiran & ritme pertemuan solid',
+    stampTopText: 'PENJAGA RITME KELAS',
+    stampBottomText: 'KOKOH & KONSISTEN',
+  },
+  {
+    id: 'nakhoda_pembelajaran',
+    tier: 5,
+    name: 'Nakhoda Pembelajaran',
+    familiarName: 'Paus',
+    familiarMeaning: 'Samudra ilmu yang tenang, lapang & membimbing arah',
+    shortCriteria: 'Mendampingi perjalanan tumbuh seluruh kelas',
+    stampTopText: 'NAKHODA PEMBELAJARAN',
+    stampBottomText: 'BIJAK & MEMBIMBING',
+  },
+];
 
 function formatCallName(fullName: string): string {
   const cleaned = String(fullName || '').trim().replace(/\s+/g, ' ');
@@ -117,7 +190,7 @@ function formatCallName(fullName: string): string {
  */
 export function buildPersonalPrayerForSnapshot(snapshot: WrappedSnapshotData): string {
   const name = formatCallName(snapshot.student.fullName);
-  const titleId: WrappedTitleId = snapshot.semesterTitle?.id ?? 'penjelajah_bertumbuh';
+  const titleId = snapshot.semesterTitle?.id ?? 'penjelajah_bertumbuh';
   const attRate = snapshot.attendance.rate;
   const attTotal = snapshot.attendance.total;
   const compRate = snapshot.assignments.completionRate;

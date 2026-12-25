@@ -379,14 +379,14 @@ export async function renderWrappedSlideDataUrl(
 
     ctx.textAlign = 'right';
     ctx.font = '700 15px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillStyle = '#B5D45D';
-    ctx.fillText('▲ PUNCAK (7 → 1)', panelX + panelW - 34, panelY + 44);
+    ctx.fillStyle = '#E5C15E';
+    ctx.fillText('▲ #1 PALING ATAS (1 → 7)', panelX + panelW - 34, panelY + 44);
     ctx.textAlign = 'left';
 
     ctx.font = '400 17px "Inter", system-ui, sans-serif';
     ctx.fillStyle = 'rgba(220, 236, 184, 0.78)';
     ctx.fillText(
-      'Urutan dari paling bawah (1) hingga puncak (7) sebagai bahan perbandingan bersama teman.',
+      'Urutan dari peringkat #1 paling atas hingga #7 (dasar) sebagai perbandingan bersama teman.',
       panelX + 34,
       panelY + 72
     );
@@ -407,8 +407,8 @@ export async function renderWrappedSlideDataUrl(
 
     WRAPPED_MEDAL_TIERS_TOP_DOWN.forEach((medal, i) => {
       const ry = listTop + i * (rowH + rowGap);
-      const isTop = medal.tier === 7;
-      const isBottom = medal.tier === 1;
+      const isTop = medal.tier === 1;
+      const isBottom = medal.tier === 7;
 
       ctx.fillStyle = isTop ? 'rgba(46, 40, 22, 0.92)' : 'rgba(22, 26, 21, 0.84)';
       drawRoundedRect(ctx, panelX + 26, ry, panelW - 52, rowH, 16);
@@ -453,7 +453,7 @@ export async function renderWrappedSlideDataUrl(
       ctx.font = '700 14px "Plus Jakarta Sans", system-ui, sans-serif';
       ctx.fillStyle = isTop ? '#E5C15E' : isBottom ? '#B5D45D' : 'rgba(220, 236, 184, 0.6)';
       ctx.fillText(
-        isTop ? 'TERATAS' : isBottom ? 'DASAR' : `TINGKAT ${medal.tier}`,
+        isTop ? 'TERATAS' : isBottom ? 'DASAR' : `URUTAN #${medal.tier}`,
         panelX + panelW - 46,
         ry + rowH / 2 + 5
       );
@@ -463,7 +463,7 @@ export async function renderWrappedSlideDataUrl(
     // Bottom caption inside panel
     ctx.font = '500 15px "Inter", system-ui, sans-serif';
     ctx.fillStyle = 'rgba(220, 236, 184, 0.7)';
-    ctx.fillText('▼ Paling Bawah (Awal Bertumbuh)', panelX + 34, panelY + panelH - 18);
+    ctx.fillText('▼ #7 Paling Bawah (Awal Bertumbuh)', panelX + 34, panelY + panelH - 18);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = '#E5C15E';

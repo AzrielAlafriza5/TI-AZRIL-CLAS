@@ -311,8 +311,17 @@ export type WrappedTitleId =
   | 'ksatria_detik_terakhir'
   | 'penjelajah_bertumbuh';
 
+export type AdminWrappedTitleId =
+  | 'arsitek_kelas'
+  | 'penilai_berdedikasi'
+  | 'penggerak_semangat'
+  | 'penjaga_ritme'
+  | 'nakhoda_pembelajaran';
+
+export type AnyWrappedTitleId = WrappedTitleId | AdminWrappedTitleId;
+
 export interface WrappedSemesterTitle {
-  id: WrappedTitleId;
+  id: AnyWrappedTitleId;
   name: string;
   familiarName: string;
   familiarMeaning: string;
@@ -416,13 +425,6 @@ export interface WrappedEditionSummary {
   published_by_name: string;
   published_at: string;
 }
-
-export type AdminWrappedTitleId =
-  | 'arsitek_kelas'
-  | 'penilai_berdedikasi'
-  | 'penggerak_semangat'
-  | 'penjaga_ritme'
-  | 'nakhoda_pembelajaran';
 
 export interface AdminWrappedSnapshotData {
   editionTitle: string;

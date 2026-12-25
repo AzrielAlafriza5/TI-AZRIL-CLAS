@@ -405,7 +405,7 @@ export function WrappedBookView({
                     </div>
                   </div>
 
-                  {/* Showcase: All 7 Medals & Familiar Animal Order (Bottom to Top) */}
+                  {/* Showcase: All 7 Medals & Familiar Animal Order (#1 Top to #7 Base) */}
                   <div className="rounded-2xl bg-[#20251F]/95 border border-[#E5C15E]/25 p-3.5 tablet:p-4 space-y-2.5 animate-wrapped-text wrapped-delay-4">
                     <div className="flex items-start justify-between gap-2 pb-2 border-b border-white/10">
                       <div className="min-w-0">
@@ -413,19 +413,19 @@ export function WrappedBookView({
                           Semua Medali & Urutan Familiar Hewan
                         </div>
                         <p className="text-[11px] text-[#DCECB8]/75 mt-0.5 leading-snug">
-                          Diurutkan dari tingkat paling bawah (1) ke puncak (7) agar kamu bisa membandingkan pencapaianmu dengan teman lain.
+                          Diurutkan dari peringkat #1 paling atas hingga #7 (dasar) agar kamu bisa membandingkan pencapaianmu dengan teman lain.
                         </p>
                       </div>
-                      <div className="shrink-0 flex items-center gap-1 text-[10px] font-display font-semibold text-[#B5D45D] uppercase tracking-wider pt-0.5">
+                      <div className="shrink-0 flex items-center gap-1 text-[10px] font-display font-semibold text-[#E5C15E] uppercase tracking-wider pt-0.5">
                         <ArrowUp className="w-3 h-3" />
-                        <span>Puncak</span>
+                        <span>#1 Atas</span>
                       </div>
                     </div>
 
-                    <ol className="space-y-1.5" aria-label="Urutan familiar hewan dari paling atas ke paling bawah">
+                    <ol className="space-y-1.5" aria-label="Urutan familiar hewan dari nomor 1 paling atas ke nomor 7 paling bawah">
                       {WRAPPED_MEDAL_TIERS_TOP_DOWN.map((medal) => {
-                        const isTop = medal.tier === 7;
-                        const isBottom = medal.tier === 1;
+                        const isTop = medal.tier === 1;
+                        const isBottom = medal.tier === 7;
                         return (
                           <li
                             key={medal.id}
@@ -472,7 +472,7 @@ export function WrappedBookView({
                                         : 'text-[#DCECB8]/60'
                                   }`}
                                 >
-                                  {isTop ? 'Teratas' : isBottom ? 'Dasar' : `Lv. ${medal.tier}`}
+                                  {isTop ? 'Teratas' : isBottom ? 'Dasar' : `Urutan #${medal.tier}`}
                                 </span>
                               </div>
                               <div className="text-[11px] text-[#DCECB8]/80 leading-tight truncate">
@@ -485,7 +485,7 @@ export function WrappedBookView({
                     </ol>
 
                     <div className="pt-1.5 flex items-center justify-between gap-2 text-[10px] text-[#DCECB8]/65">
-                      <span>▼ Paling Bawah (Awal Bertumbuh)</span>
+                      <span>▼ #7 Paling Bawah (Awal Bertumbuh)</span>
                       <span className="text-[#E5C15E]/90 font-medium text-right">
                         Buka lembar terakhir untuk melihat milikmu
                       </span>
