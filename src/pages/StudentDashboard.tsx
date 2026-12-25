@@ -134,6 +134,15 @@ export function StudentDashboard({ onNavigate, onToast }: StudentDashboardProps)
 
   return (
     <div className="space-y-6">
+      {/* Floating Hardcover Wrapped Book — Top of Beranda */}
+      {wrappedPayload && (
+        <FloatingWrappedBook
+          title={wrappedPayload.title}
+          isNew={!wrappedPayload.openedAt}
+          onOpen={handleOpenWrapped}
+        />
+      )}
+
       {/* Personal Greeting */}
       <div className="flex flex-col tablet:flex-row tablet:items-center justify-between gap-3">
         <div>
@@ -500,15 +509,6 @@ export function StudentDashboard({ onNavigate, onToast }: StudentDashboardProps)
           )}
         </Card>
       </div>
-
-      {/* Floating Hardcover Wrapped Book */}
-      {wrappedPayload && (
-        <FloatingWrappedBook
-          title={wrappedPayload.title}
-          isNew={!wrappedPayload.openedAt}
-          onOpen={handleOpenWrapped}
-        />
-      )}
 
       {/* Full-Screen Interactive Wrapped Flipbook */}
       <WrappedBookView

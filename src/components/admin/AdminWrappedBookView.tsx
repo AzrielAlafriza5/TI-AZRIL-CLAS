@@ -21,6 +21,10 @@ import {
 } from '../../lib/adminWrappedExport.ts';
 import { triggerImageDownload } from '../../lib/wrappedExport.ts';
 import {
+  ADMIN_WRAPPED_CHAPTER_PLATES,
+  WRAPPED_COVER_PLATE,
+} from '../../lib/wrappedPlates.ts';
+import {
   FamiliarAnimalArtwork,
   TitleStampArtwork,
 } from '../student/WrappedTitleArtwork.tsx';
@@ -117,6 +121,12 @@ export function AdminWrappedBookView({
       setFlipKey((k) => k + 1);
       wrappedAudio.playPageFlip(dir);
 
+      if (clamped === totalSlides - 2) {
+        window.setTimeout(() => {
+          wrappedAudio.playCheerAndApplause();
+        }, 280);
+      }
+
       if (clamped === totalSlides - 1) {
         window.setTimeout(() => {
           wrappedAudio.playStampImpact();
@@ -124,6 +134,9 @@ export function AdminWrappedBookView({
         window.setTimeout(() => {
           wrappedAudio.playFinalFanfare();
         }, 720);
+        window.setTimeout(() => {
+          wrappedAudio.playCheerAndApplause();
+        }, 820);
       }
 
       window.setTimeout(() => {
@@ -286,20 +299,35 @@ export function AdminWrappedBookView({
 
           <article
             key={`admin-page-${flipKey}`}
-            className={`relative z-20 rounded-[24px] tablet:rounded-[28px] overflow-hidden shadow-[0_28px_70px_rgba(0,0,0,0.52)] border min-h-[480px] tablet:min-h-[560px] flex flex-col justify-between p-6 tablet:p-10 ${
+            className={`relative z-20 rounded-[24px] tablet:rounded-[28px] overflow-hidden border min-h-[480px] tablet:min-h-[560px] flex flex-col justify-between p-6 tablet:p-10 ${
               direction === 'next' ? 'animate-page-turn-next' : 'animate-page-turn-prev'
             } ${
               isDarkPage
-                ? 'bg-[#171A17] text-white border-[#E5C15E]/35'
-                : 'bg-[#FBF9F4] text-[#20251D] border-[#D5E4B6]'
+                ? 'wrapped-paper-dark text-white border-[#E5C15E]/35'
+                : 'wrapped-paper-light text-[#20251D] border-[#C9D8A7]'
             }`}
           >
+            {isDarkPage && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-56 overflow-hidden opacity-25"
+              >
+                <img
+                  src={WRAPPED_COVER_PLATE.src}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover object-bottom"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#171A17]/30 via-[#171A17]/55 to-[#171A17]" />
+              </div>
+            )}
+
             <div
               aria-hidden="true"
-              className={`pointer-events-none absolute inset-y-0 left-0 w-4 ${
+              className={`pointer-events-none absolute inset-y-0 left-0 w-5 ${
                 isDarkPage
-                  ? 'bg-gradient-to-r from-black/45 to-transparent'
-                  : 'bg-gradient-to-r from-[#20251D]/10 to-transparent'
+                  ? 'bg-gradient-to-r from-black/50 to-transparent'
+                  : 'bg-gradient-to-r from-[#5A4E34]/14 to-transparent'
               }`}
             />
 
@@ -329,6 +357,26 @@ export function AdminWrappedBookView({
 
             {/* Body */}
             <div className="relative flex-1 py-6 tablet:py-8 flex flex-col justify-center">
+              {ADMIN_WRAPPED_CHAPTER_PLATES[slideIndex] && (
+                <figure className="mb-5 animate-wrapped-text wrapped-delay-1">
+                  <div className="relative overflow-hidden rounded-2xl border border-[#CFC6B2] bg-[#F4F0E5] aspect-[16/7]">
+                    <img
+                      src={ADMIN_WRAPPED_CHAPTER_PLATES[slideIndex].src}
+                      alt={ADMIN_WRAPPED_CHAPTER_PLATES[slideIndex].alt}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover mix-blend-multiply opacity-90"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#FBF9F4]/35 via-transparent to-transparent"
+                    />
+                  </div>
+                  <figcaption className="font-book italic text-[11px] text-[#645D4E] mt-1.5 text-right">
+                    {ADMIN_WRAPPED_CHAPTER_PLATES[slideIndex].caption}
+                  </figcaption>
+                </figure>
+              )}
+
               {slideIndex === 0 && (
                 <div className="space-y-6">
                   <div className="text-xs font-display font-semibold text-[#E5C15E] tracking-wide animate-wrapped-text wrapped-delay-1">

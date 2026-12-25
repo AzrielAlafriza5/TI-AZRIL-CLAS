@@ -8,6 +8,12 @@ import {
   WRAPPED_MEDAL_TIERS_TOP_DOWN,
   resolvePersonalPrayer,
 } from './wrappedMedals.ts';
+import {
+  WRAPPED_CHAPTER_PLATES,
+  WRAPPED_COVER_PLATE,
+  drawCanvasPaperTexture,
+  loadRasterImage,
+} from './wrappedPlates.ts';
 
 export const WRAPPED_SLIDE_TITLES: string[] = [
   'Sampul Personal',
@@ -162,6 +168,9 @@ function drawBookFrame(
     ctx.stroke();
   }
 
+  // Tactile cotton-rag paper / woven bookcloth fiber grain overlay
+  drawCanvasPaperTexture(ctx, W, H, dark);
+
   // Spine mark on left
   ctx.fillStyle = dark ? 'rgba(181, 212, 93, 0.2)' : 'rgba(62, 123, 39, 0.14)';
   ctx.fillRect(48, 140, 8, H - 280);
@@ -263,6 +272,60 @@ export async function renderWrappedSlideDataUrl(
     snapshot.student.fullName,
     snapshot.editionTitle
   );
+
+  // Render subtle archival city / scholar engraving art matching each page
+  if (isDark) {
+    const coverImg = await loadRasterImage(WRAPPED_COVER_PLATE.src);
+    if (coverImg) {
+      ctx.save();
+      drawRoundedRect(ctx, 56, 56, W - 112, H - 112, 32);
+      ctx.clip();
+      ctx.globalAlpha = 0.22;
+      const drawH = 420;
+      ctx.drawImage(coverImg, 56, H - 56 - drawH, W - 112, drawH);
+      ctx.globalAlpha = 1;
+      const fade = ctx.createLinearGradient(0, H - 56 - drawH, 0, H - 56);
+      fade.addColorStop(0, '#171A17');
+      fade.addColorStop(0.55, 'rgba(23, 26, 23, 0.55)');
+      fade.addColorStop(1, 'rgba(23, 26, 23, 0.15)');
+      ctx.fillStyle = fade;
+      ctx.fillRect(56, H - 56 - drawH, W - 112, drawH);
+      ctx.restore();
+    }
+  } else if (WRAPPED_CHAPTER_PLATES[slideIndex]) {
+    const plate = WRAPPED_CHAPTER_PLATES[slideIndex];
+    const plateImg = await loadRasterImage(plate.src);
+    if (plateImg) {
+      ctx.save();
+      // Refined framed archival etching vignette in upper-right header band
+      const pw = 408;
+      const ph = 186;
+      const px = W - 96 - pw;
+      const py = 166;
+      drawRoundedRect(ctx, px, py, pw, ph, 20);
+      ctx.clip();
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.globalAlpha = 0.34;
+      ctx.drawImage(plateImg, px, py, pw, ph);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
+      const wash = ctx.createLinearGradient(px, py, px + pw, py);
+      wash.addColorStop(0, 'rgba(251, 249, 244, 0.85)');
+      wash.addColorStop(0.45, 'rgba(251, 249, 244, 0.18)');
+      wash.addColorStop(1, 'rgba(251, 249, 244, 0)');
+      ctx.fillStyle = wash;
+      ctx.fillRect(px, py, pw, ph);
+      ctx.restore();
+
+      ctx.save();
+      ctx.textAlign = 'right';
+      ctx.font = 'italic 400 13px "Fraunces", Georgia, serif';
+      ctx.fillStyle = 'rgba(100, 93, 78, 0.72)';
+      ctx.fillText(plate.caption, W - 100, py + ph + 16);
+      ctx.textAlign = 'left';
+      ctx.restore();
+    }
+  }
 
   if (slideIndex === 0) {
     // Cover Slide + All 7 Medals & Familiar Animal Order (Bottom -> Top)

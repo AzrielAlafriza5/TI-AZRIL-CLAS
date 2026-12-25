@@ -348,6 +348,101 @@ class WrappedAudioEngine {
     ring.start(now + 0.015);
     ring.stop(now + 0.44);
   }
+
+  /**
+   * Warm celebratory crowd cheer & rhythmic hand applause synthesized via
+   * staggered bandpass noise claps plus a shimmering crowd formant swell.
+   */
+  public playCheerAndApplause(): void {
+    if (this.isMuted) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+
+    const now = ctx.currentTime;
+    const totalDuration = 2.65;
+
+    // 1. Pre-generate short crisp clap buffer once for efficiency
+    const clapLen = Math.floor(ctx.sampleRate * 0.085);
+    const clapBuffer = ctx.createBuffer(1, clapLen, ctx.sampleRate);
+    const clapData = clapBuffer.getChannelData(0);
+    for (let i = 0; i < clapLen; i++) {
+      const t = i / clapLen;
+      // Sharp transient + tiny palm slap double-bounce
+      const env = Math.exp(-t * 16) + 0.42 * Math.exp(-Math.pow((t - 0.18) * 18, 2));
+      clapData[i] = (Math.random() * 2 - 1) * env;
+    }
+
+    // Schedule natural swarm of ~46 staggered hand claps swelling then tapering off
+    const clapCount = 46;
+    for (let i = 0; i < clapCount; i++) {
+      const progress = i / clapCount;
+      const offset = 0.04 + Math.pow(progress, 0.92) * (totalDuration - 0.45) + (Math.random() - 0.5) * 0.09;
+      if (offset < 0) continue;
+
+      const src = ctx.createBufferSource();
+      src.buffer = clapBuffer;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 950 + Math.random() * 1450;
+      filter.Q.value = 1.6 + Math.random() * 1.1;
+
+      // Envelope swells quickly at the start, stays warm in middle, fades smoothly
+      const swell = Math.sin(Math.min(1, progress) * Math.PI);
+      const gain = ctx.createGain();
+      gain.gain.value = (0.04 + swell * 0.085) * (0.7 + Math.random() * 0.55);
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.masterGain);
+      src.start(now + offset);
+    }
+
+    // 2. Warm shimmering crowd cheer ("wooo / hooray" formant wash)
+    const cheerSize = Math.floor(ctx.sampleRate * totalDuration);
+    const cheerBuffer = ctx.createBuffer(1, cheerSize, ctx.sampleRate);
+    const cheerData = cheerBuffer.getChannelData(0);
+    let b0 = 0;
+    let b1 = 0;
+    let b2 = 0;
+    for (let i = 0; i < cheerSize; i++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.996 * b0 + white * 0.04;
+      b1 = 0.98 * b1 + white * 0.05;
+      b2 = 0.94 * b2 + white * 0.06;
+      cheerData[i] = (b0 + b1 + b2 + white * 0.14) * 0.9;
+    }
+
+    const cheerBands = [
+      { freq: 520, q: 2.2, peak: 0.065, peakEnd: 680 },
+      { freq: 1120, q: 2.6, peak: 0.048, peakEnd: 1380 },
+      { freq: 2150, q: 3.1, peak: 0.028, peakEnd: 1850 },
+    ];
+
+    for (const band of cheerBands) {
+      const src = ctx.createBufferSource();
+      src.buffer = cheerBuffer;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.Q.value = band.q;
+      filter.frequency.setValueAtTime(band.freq, now);
+      filter.frequency.linearRampToValueAtTime(band.peakEnd, now + 0.75);
+      filter.frequency.linearRampToValueAtTime(band.freq * 0.95, now + totalDuration);
+
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(band.peak, now + 0.34);
+      g.gain.setValueAtTime(band.peak * 0.92, now + 1.15);
+      g.gain.exponentialRampToValueAtTime(0.0005, now + totalDuration);
+
+      src.connect(filter);
+      filter.connect(g);
+      g.connect(this.masterGain);
+      src.start(now);
+      src.stop(now + totalDuration + 0.05);
+    }
+  }
 }
 
 export const wrappedAudio = new WrappedAudioEngine();

@@ -4,6 +4,12 @@ import {
   buildTitleStampSvgString,
   loadSvgAsImage,
 } from './wrappedTitleSvg.ts';
+import {
+  ADMIN_WRAPPED_CHAPTER_PLATES,
+  WRAPPED_COVER_PLATE,
+  drawCanvasPaperTexture,
+  loadRasterImage,
+} from './wrappedPlates.ts';
 
 export const ADMIN_WRAPPED_SLIDE_TITLES: string[] = [
   'Sampul Pengajar',
@@ -128,6 +134,8 @@ function drawBookFrame(
     ctx.stroke();
   }
 
+  drawCanvasPaperTexture(ctx, W, H, dark);
+
   ctx.fillStyle = dark ? 'rgba(229, 193, 94, 0.25)' : 'rgba(62, 123, 39, 0.14)';
   ctx.fillRect(48, 140, 8, H - 280);
 
@@ -224,6 +232,58 @@ export async function renderAdminWrappedSlideDataUrl(
     snapshot.admin.fullName,
     snapshot.editionTitle
   );
+
+  if (isDark) {
+    const coverImg = await loadRasterImage(WRAPPED_COVER_PLATE.src);
+    if (coverImg) {
+      ctx.save();
+      drawRoundedRect(ctx, 56, 56, W - 112, H - 112, 32);
+      ctx.clip();
+      ctx.globalAlpha = 0.22;
+      const drawH = 420;
+      ctx.drawImage(coverImg, 56, H - 56 - drawH, W - 112, drawH);
+      ctx.globalAlpha = 1;
+      const fade = ctx.createLinearGradient(0, H - 56 - drawH, 0, H - 56);
+      fade.addColorStop(0, '#171A17');
+      fade.addColorStop(0.55, 'rgba(23, 26, 23, 0.55)');
+      fade.addColorStop(1, 'rgba(23, 26, 23, 0.15)');
+      ctx.fillStyle = fade;
+      ctx.fillRect(56, H - 56 - drawH, W - 112, drawH);
+      ctx.restore();
+    }
+  } else if (ADMIN_WRAPPED_CHAPTER_PLATES[slideIndex]) {
+    const plate = ADMIN_WRAPPED_CHAPTER_PLATES[slideIndex];
+    const plateImg = await loadRasterImage(plate.src);
+    if (plateImg) {
+      ctx.save();
+      const pw = 408;
+      const ph = 186;
+      const px = W - 96 - pw;
+      const py = 166;
+      drawRoundedRect(ctx, px, py, pw, ph, 20);
+      ctx.clip();
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.globalAlpha = 0.34;
+      ctx.drawImage(plateImg, px, py, pw, ph);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
+      const wash = ctx.createLinearGradient(px, py, px + pw, py);
+      wash.addColorStop(0, 'rgba(251, 249, 244, 0.85)');
+      wash.addColorStop(0.45, 'rgba(251, 249, 244, 0.18)');
+      wash.addColorStop(1, 'rgba(251, 249, 244, 0)');
+      ctx.fillStyle = wash;
+      ctx.fillRect(px, py, pw, ph);
+      ctx.restore();
+
+      ctx.save();
+      ctx.textAlign = 'right';
+      ctx.font = 'italic 400 13px "Fraunces", Georgia, serif';
+      ctx.fillStyle = 'rgba(100, 93, 78, 0.72)';
+      ctx.fillText(plate.caption, W - 100, py + ph + 16);
+      ctx.textAlign = 'left';
+      ctx.restore();
+    }
+  }
 
   if (slideIndex === 0) {
     ctx.font = '600 24px "Plus Jakarta Sans", system-ui, sans-serif';
