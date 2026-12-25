@@ -6,6 +6,7 @@ import {
   WRAPPED_TITLE_THRESHOLDS,
 } from './wrapped-titles.config.ts';
 import type { WrappedSemesterTitle, WrappedTitleId } from '../src/types/index.ts';
+import { buildPersonalPrayerForSnapshot } from '../src/lib/wrappedMedals.ts';
 
 export interface WrappedHonor {
   id: string;
@@ -88,6 +89,7 @@ export interface WrappedSnapshotData {
   };
   honors: WrappedHonor[];
   closingQuote: string;
+  personalPrayer?: string;
   semesterTitle?: WrappedSemesterTitle;
 }
 
@@ -1171,7 +1173,11 @@ export function buildWrappedSnapshotForStudent(
   const defaultClosing =
     'Terima kasih telah hadir, bertumbuh, dan membawa energi terbaik di kelas ini. Setiap usaha kecil yang kamu lakukan hari ini sedang membentuk versi terbaik dirimu di masa depan.';
 
-  return {
+  const semesterTitle =
+    precomputedSemesterTitle ??
+    computeSemesterTitlesForCohort([studentId]).get(studentId);
+
+  const snapshot: WrappedSnapshotData = {
     editionTitle: meta.editionTitle,
     periodLabel: meta.periodLabel,
     adminMessage: meta.adminMessage.trim() || defaultClosing,
@@ -1246,8 +1252,9 @@ export function buildWrappedSnapshotForStudent(
     honors: honors.slice(0, 4),
     closingQuote:
       '“Bangga dengan setiap langkah yang telah kamu tempuh — teruslah belajar, bertumbuh, dan bersinar.”',
-    semesterTitle:
-      precomputedSemesterTitle ??
-      computeSemesterTitlesForCohort([studentId]).get(studentId),
+    semesterTitle,
   };
+
+  snapshot.personalPrayer = buildPersonalPrayerForSnapshot(snapshot);
+  return snapshot;
 }

@@ -1228,6 +1228,111 @@ adminRouter.post('/attendance/manual', (req: AuthedRequest, res) => {
   res.json({ ok: true, savedCount });
 });
 
+adminRouter.patch('/students/:studentId/attendance/:attendanceId', (req: AuthedRequest, res) => {
+  const studentId = String(req.params.studentId ?? '').trim();
+  const attendanceId = String(req.params.attendanceId ?? '').trim();
+  const newStatus = String(req.body?.status ?? '').trim().toLowerCase() as AttendanceStatus;
+  const note = String(req.body?.note ?? '').trim().slice(0, 200);
+
+  if (!['hadir', 'izin', 'sakit', 'alpha'].includes(newStatus)) {
+    res.status(400).json({ error: 'Status absensi harus hadir, izin, sakit, atau alpha.' });
+    return;
+  }
+
+  const existing = db
+    .prepare(`
+      SELECT id, student_id, class_id, attendance_date, meeting_number, status, source
+      FROM attendance
+      WHERE id = ? AND student_id = ?
+    `)
+    .get(attendanceId, studentId) as
+    | {
+        id: string;
+        student_id: string;
+        class_id: string;
+        attendance_date: string;
+        meeting_number: number;
+        status: AttendanceStatus;
+        source: string;
+      }
+    | undefined;
+
+  if (!existing) {
+    res.status(404).json({ error: 'Data absensi mahasiswa tidak ditemukan.' });
+    return;
+  }
+
+  if (existing.status === newStatus) {
+    const curStudent = db
+      .prepare(`SELECT total_points FROM students WHERE id = ?`)
+      .get(studentId) as { total_points: number } | undefined;
+    res.json({
+      ok: true,
+      attendance: existing,
+      previousStatus: existing.status,
+      newStatus,
+      pointDelta: 0,
+      totalPoints: Number(curStudent?.total_points ?? 0),
+    });
+    return;
+  }
+
+  const oldPoints = getAttendancePoints(existing.status);
+  const targetPoints = getAttendancePoints(newStatus);
+  const delta = targetPoints - oldPoints;
+  const refId = `${existing.attendance_date}:m${existing.meeting_number}:${Date.now()}`;
+
+  let totalPoints = 0;
+
+  withTransaction(() => {
+    db.prepare(`
+      UPDATE attendance
+      SET status = ?, updated_at = datetime('now')
+      WHERE id = ? AND student_id = ?
+    `).run(newStatus, attendanceId, studentId);
+
+    if (delta !== 0) {
+      const noteSuffix = note ? ` — ${note}` : '';
+      db.prepare(`
+        INSERT INTO point_transactions (id, student_id, amount, source, description, reference_type, reference_id, admin_id)
+        VALUES (?, ?, ?, 'adjustment', ?, 'attendance_adjust', ?, ?)
+      `).run(
+        crypto.randomUUID(),
+        studentId,
+        delta,
+        `Koreksi absensi Pertemuan ${existing.meeting_number} (${existing.attendance_date}): ${existing.status.toUpperCase()} → ${newStatus.toUpperCase()}${noteSuffix}`,
+        refId,
+        req.auth!.profileId
+      );
+      recalculateStudentTotals(studentId);
+    }
+
+    const updatedStudent = db
+      .prepare(`SELECT total_points FROM students WHERE id = ?`)
+      .get(studentId) as { total_points: number } | undefined;
+    totalPoints = Number(updatedStudent?.total_points ?? 0);
+
+    logAudit(req.auth!.profileId, 'EDIT_STUDENT_ATTENDANCE', 'attendance', attendanceId, {
+      studentId,
+      attendanceDate: existing.attendance_date,
+      meetingNumber: existing.meeting_number,
+      previousStatus: existing.status,
+      newStatus,
+      pointDelta: delta,
+      note: note || undefined,
+    });
+  });
+
+  res.json({
+    ok: true,
+    attendance: { ...existing, status: newStatus },
+    previousStatus: existing.status,
+    newStatus,
+    pointDelta: delta,
+    totalPoints,
+  });
+});
+
 adminRouter.get('/attendance/reset-preview', (req: AuthedRequest, res) => {
   const classId = String(req.query.classId ?? '').trim();
 

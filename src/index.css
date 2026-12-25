@@ -309,6 +309,65 @@
   animation-fill-mode: both;
 }
 
+@keyframes wrapped-text-reveal {
+  0% {
+    opacity: 0;
+    transform: translateY(14px);
+    filter: blur(2px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+.animate-wrapped-text {
+  animation: wrapped-text-reveal 560ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.wrapped-delay-1 {
+  animation-delay: 80ms;
+}
+
+.wrapped-delay-2 {
+  animation-delay: 190ms;
+}
+
+.wrapped-delay-3 {
+  animation-delay: 300ms;
+}
+
+.wrapped-delay-4 {
+  animation-delay: 420ms;
+}
+
+.wrapped-delay-5 {
+  animation-delay: 540ms;
+}
+
+.wrapped-delay-6 {
+  animation-delay: 660ms;
+}
+
+.wrapped-delay-7 {
+  animation-delay: 780ms;
+}
+
+@keyframes wrapped-timer-fill {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+.animate-wrapped-timer-bar {
+  transform-origin: left center;
+  animation: wrapped-timer-fill 5000ms linear forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -325,8 +384,10 @@
   .animate-leaf-next,
   .animate-leaf-prev,
   .animate-stamp-slam,
-  .animate-familiar-reveal {
+  .animate-familiar-reveal,
+  .animate-wrapped-text {
     animation: none !important;
+    filter: none !important;
   }
   .animate-confetti-fall {
     display: none !important;

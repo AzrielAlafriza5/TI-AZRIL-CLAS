@@ -398,6 +398,7 @@ export interface WrappedSnapshotData {
   };
   honors: WrappedHonorItem[];
   closingQuote: string;
+  personalPrayer?: string;
   semesterTitle?: WrappedSemesterTitle;
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, KeyRound, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, KeyRound, Loader2, ShieldCheck } from 'lucide-react';
 import { apiFetch } from '../lib/api.ts';
 import {
   Card,
@@ -16,7 +16,7 @@ import {
 } from '../components/ui/StatusBadge.tsx';
 import { Modal } from '../components/ui/Modal.tsx';
 import { TableSkeleton } from '../components/ui/Skeleton.tsx';
-import type { StudentStatus } from '../types/index.ts';
+import type { AttendanceStatus, StudentStatus } from '../types/index.ts';
 
 interface StudentDetailPageProps {
   studentId: string;
@@ -33,6 +33,8 @@ export function StudentDetailPage({ studentId, onBack, onToast }: StudentDetailP
   const [newStatus, setNewStatus] = useState<StudentStatus>('netral');
   const [statusReason, setStatusReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [attDrafts, setAttDrafts] = useState<Record<string, AttendanceStatus>>({});
+  const [savingAttId, setSavingAttId] = useState<string | null>(null);
 
   const loadDetail = async () => {
     setLoading(true);
@@ -40,10 +42,46 @@ export function StudentDetailPage({ studentId, onBack, onToast }: StudentDetailP
       const res = await apiFetch(`/api/admin/students/${studentId}`);
       setData(res);
       setNewStatus(res.student.status);
+      const drafts: Record<string, AttendanceStatus> = {};
+      for (const a of res.attendance || []) {
+        drafts[a.id] = a.status;
+      }
+      setAttDrafts(drafts);
     } catch (err: any) {
       onToast('error', err.message);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleSaveAttendanceRow = async (attRow: any) => {
+    const nextStatus = attDrafts[attRow.id] ?? attRow.status;
+    if (nextStatus === attRow.status) return;
+    setSavingAttId(attRow.id);
+    try {
+      const res = await apiFetch<{
+        previousStatus: AttendanceStatus;
+        newStatus: AttendanceStatus;
+        pointDelta: number;
+      }>(`/api/admin/students/${studentId}/attendance/${attRow.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      const deltaText =
+        res.pointDelta > 0
+          ? ` (+${res.pointDelta} poin)`
+          : res.pointDelta < 0
+            ? ` (${res.pointDelta} poin)`
+            : '';
+      onToast(
+        'success',
+        `Absensi Pertemuan ${attRow.meeting_number} diubah: ${res.previousStatus.toUpperCase()} → ${res.newStatus.toUpperCase()}${deltaText}.`
+      );
+      await loadDetail();
+    } catch (err: any) {
+      onToast('error', err.message || 'Gagal memperbarui absensi.');
+    } finally {
+      setSavingAttId(null);
     }
   };
 
@@ -227,17 +265,57 @@ export function StudentDetailPage({ studentId, onBack, onToast }: StudentDetailP
             {attendance.length === 0 ? (
               <div className="py-10 text-center text-sm text-[#6F7B68]">Belum ada riwayat absensi.</div>
             ) : (
-              attendance.map((a: any) => (
-                <div key={a.id} className="py-3.5 flex items-center justify-between text-sm">
-                  <div className="tabular-nums">
-                    <span className="font-display font-bold text-[#20251D]">
-                      Pertemuan {a.meeting_number}
-                    </span>
-                    <span className="text-[#6F7B68]"> · {a.attendance_date} · {a.source}</span>
+              attendance.map((a: any) => {
+                const draft = attDrafts[a.id] ?? a.status;
+                const isDirty = draft !== a.status;
+                const isBusy = savingAttId === a.id;
+                return (
+                  <div
+                    key={a.id}
+                    className="py-3.5 flex flex-col tablet:flex-row tablet:items-center justify-between gap-3 text-sm"
+                  >
+                    <div className="flex flex-wrap items-center gap-2 tabular-nums">
+                      <span className="font-display font-bold text-[#20251D]">
+                        Minggu / Pertemuan {a.meeting_number}
+                      </span>
+                      <span className="text-xs text-[#6F7B68]">
+                        · {a.attendance_date} · {a.source}
+                      </span>
+                      <AttendanceStatusIndicator status={a.status} />
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Select
+                        value={draft}
+                        disabled={isBusy}
+                        aria-label={`Ubah status absensi Pertemuan ${a.meeting_number}`}
+                        onChange={(e) =>
+                          setAttDrafts((prev) => ({
+                            ...prev,
+                            [a.id]: e.target.value as AttendanceStatus,
+                          }))
+                        }
+                        className="text-xs py-1.5 min-w-[138px]"
+                      >
+                        <option value="hadir">Hadir / Dispen</option>
+                        <option value="izin">Izin</option>
+                        <option value="sakit">Sakit</option>
+                        <option value="alpha">Alpha</option>
+                      </Select>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={isDirty ? 'primary' : 'outline'}
+                        disabled={!isDirty || isBusy}
+                        onClick={() => handleSaveAttendanceRow(a)}
+                        className="min-w-[74px]"
+                      >
+                        {isBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Simpan'}
+                      </Button>
+                    </div>
                   </div>
-                  <AttendanceStatusIndicator status={a.status} />
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         )}

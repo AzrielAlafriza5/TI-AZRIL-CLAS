@@ -8,6 +8,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Users,
+  CalendarCheck,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api.ts';
 import {
@@ -22,6 +23,7 @@ import {
 import { Modal, ConfirmDialog } from '../components/ui/Modal.tsx';
 import { StudentStatusIndicator } from '../components/ui/StatusBadge.tsx';
 import { TableSkeleton } from '../components/ui/Skeleton.tsx';
+import { StudentAttendanceEditModal } from '../components/admin/StudentAttendanceEditModal.tsx';
 import type { StudentProfile, StudentStatus } from '../types/index.ts';
 
 interface StudentsPageProps {
@@ -72,6 +74,7 @@ export function StudentsPage({
 
   // Delete Confirmation
   const [deleteTarget, setDeleteTarget] = useState<StudentProfile | null>(null);
+  const [attendanceTarget, setAttendanceTarget] = useState<StudentProfile | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -373,6 +376,14 @@ export function StudentsPage({
                           </button>
                           <button
                             type="button"
+                            onClick={() => setAttendanceTarget(s)}
+                            title="Ubah absensi mahasiswa"
+                            className="p-2 rounded-full text-[#6F7B68] hover:text-[#3E7B27] hover:bg-[#DCECB8] cursor-pointer"
+                          >
+                            <CalendarCheck className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => openEditModal(s)}
                             title="Edit biodata"
                             className="p-2 rounded-full text-[#6F7B68] hover:text-[#20251D] hover:bg-[#F0F8DF] cursor-pointer"
@@ -625,6 +636,16 @@ export function StudentsPage({
         loading={submitting}
         onConfirm={handleDeleteStudent}
         onCancel={() => setDeleteTarget(null)}
+      />
+
+      <StudentAttendanceEditModal
+        open={Boolean(attendanceTarget)}
+        studentId={attendanceTarget?.id ?? null}
+        studentName={attendanceTarget?.full_name}
+        studentNim={attendanceTarget?.nim}
+        onClose={() => setAttendanceTarget(null)}
+        onSaved={loadStudents}
+        onToast={onToast}
       />
     </div>
   );

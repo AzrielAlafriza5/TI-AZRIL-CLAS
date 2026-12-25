@@ -4,6 +4,10 @@ import {
   buildTitleStampSvgString,
   loadSvgAsImage,
 } from './wrappedTitleSvg.ts';
+import {
+  WRAPPED_MEDAL_TIERS_TOP_DOWN,
+  resolvePersonalPrayer,
+} from './wrappedMedals.ts';
 
 export const WRAPPED_SLIDE_TITLES: string[] = [
   'Sampul Personal',
@@ -261,54 +265,144 @@ export async function renderWrappedSlideDataUrl(
   );
 
   if (slideIndex === 0) {
-    // Cover Slide
-    ctx.font = '600 24px "Plus Jakarta Sans", system-ui, sans-serif';
+    // Cover Slide + All 7 Medals & Familiar Animal Order (Bottom -> Top)
+    ctx.font = '600 21px "Plus Jakarta Sans", system-ui, sans-serif';
     ctx.fillStyle = '#B5D45D';
-    ctx.fillText(snapshot.periodLabel || 'Edisi Spesial Personal', 100, 290);
+    ctx.fillText(snapshot.periodLabel || 'Edisi Spesial Personal', 100, 206);
 
-    ctx.font = '700 78px "Fraunces", Georgia, serif';
+    ctx.font = '700 56px "Fraunces", Georgia, serif';
     ctx.fillStyle = '#FFFFFF';
-    let y = wrapText(ctx, snapshot.editionTitle, 100, 395, W - 200, 92, 3);
+    let y = wrapText(ctx, snapshot.editionTitle, 100, 272, W - 200, 64, 2);
 
-    // Decorative gold-lime divider
     ctx.fillStyle = '#B5D45D';
-    ctx.fillRect(100, y + 20, 120, 6);
+    ctx.fillRect(100, y - 4, 104, 5);
 
-    ctx.font = '500 26px "Inter", system-ui, sans-serif';
+    ctx.font = '500 20px "Inter", system-ui, sans-serif';
     ctx.fillStyle = 'rgba(220, 236, 184, 0.78)';
-    ctx.fillText('Buku Ringkasan Perjalanan Khusus Untuk', 100, y + 98);
+    ctx.fillText('Khusus untuk', 100, y + 36);
 
-    ctx.font = '700 58px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.font = '700 36px "Plus Jakarta Sans", system-ui, sans-serif';
     ctx.fillStyle = '#FFFFFF';
-    y = wrapText(ctx, snapshot.student.fullName, 100, y + 170, W - 200, 68, 2);
+    y = wrapText(ctx, snapshot.student.fullName, 100, y + 80, W - 200, 44, 1);
 
-    ctx.font = '500 26px "Inter", system-ui, sans-serif';
+    ctx.font = '500 19px "Inter", system-ui, sans-serif';
     ctx.fillStyle = '#DCECB8';
     ctx.fillText(
       `NIM ${snapshot.student.nim}  ·  ${snapshot.student.className}  ·  ${snapshot.student.studyProgramName}`,
       100,
-      y + 30
+      y + 4
     );
 
-    // Bottom highlight card
-    ctx.fillStyle = '#232822';
-    drawRoundedRect(ctx, 100, H - 390, W - 200, 190, 28);
+    // Medals & Familiar Animal Ladder Panel
+    const panelY = Math.max(y + 34, 424);
+    const panelX = 92;
+    const panelW = W - 184;
+    const bottomLimit = H - 156;
+    const panelH = bottomLimit - panelY;
+
+    ctx.fillStyle = 'rgba(32, 37, 31, 0.94)';
+    drawRoundedRect(ctx, panelX, panelY, panelW, panelH, 28);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(181, 212, 93, 0.32)';
+    ctx.strokeStyle = 'rgba(229, 193, 94, 0.34)';
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    ctx.font = '500 26px "Fraunces", Georgia, serif';
-    ctx.fillStyle = '#F5FAEA';
-    wrapText(
-      ctx,
-      '“Setiap kehadiran, tugas, dan langkah kecilmu selama ini telah dirangkum menjadi satu buku kenangan yang patut kamu banggakan.”',
-      145,
-      H - 318,
-      W - 290,
-      40,
-      3
+    ctx.font = '700 19px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.fillStyle = '#E5C15E';
+    ctx.fillText('SEMUA MEDALI & URUTAN FAMILIAR HEWAN', panelX + 34, panelY + 44);
+
+    ctx.textAlign = 'right';
+    ctx.font = '700 15px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.fillStyle = '#B5D45D';
+    ctx.fillText('▲ PUNCAK (7 → 1)', panelX + panelW - 34, panelY + 44);
+    ctx.textAlign = 'left';
+
+    ctx.font = '400 17px "Inter", system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(220, 236, 184, 0.78)';
+    ctx.fillText(
+      'Urutan dari paling bawah (1) hingga puncak (7) sebagai bahan perbandingan bersama teman.',
+      panelX + 34,
+      panelY + 72
     );
+
+    // Preload all 7 gold stamp SVGs in parallel
+    const medalImgs = await Promise.all(
+      WRAPPED_MEDAL_TIERS_TOP_DOWN.map((m) =>
+        loadSvgAsImage(
+          buildTitleStampSvgString(m.id, m.stampTopText, m.stampBottomText, `cov-${m.id}`)
+        )
+      )
+    );
+
+    const listTop = panelY + 94;
+    const listAvailH = panelH - 138;
+    const rowGap = 9;
+    const rowH = Math.min(82, Math.floor((listAvailH - rowGap * 6) / 7));
+
+    WRAPPED_MEDAL_TIERS_TOP_DOWN.forEach((medal, i) => {
+      const ry = listTop + i * (rowH + rowGap);
+      const isTop = medal.tier === 7;
+      const isBottom = medal.tier === 1;
+
+      ctx.fillStyle = isTop ? 'rgba(46, 40, 22, 0.92)' : 'rgba(22, 26, 21, 0.84)';
+      drawRoundedRect(ctx, panelX + 26, ry, panelW - 52, rowH, 16);
+      ctx.fill();
+      ctx.strokeStyle = isTop
+        ? 'rgba(229, 193, 94, 0.45)'
+        : isBottom
+          ? 'rgba(181, 212, 93, 0.25)'
+          : 'rgba(255, 255, 255, 0.08)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Tier number
+      ctx.textAlign = 'center';
+      ctx.font = '800 22px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.fillStyle = isTop ? '#E5C15E' : isBottom ? '#B5D45D' : 'rgba(220, 236, 184, 0.78)';
+      ctx.fillText(`${medal.tier}`, panelX + 58, ry + rowH / 2 + 8);
+      ctx.textAlign = 'left';
+
+      // Unique mini gold stamp SVG
+      const iconSize = Math.min(54, rowH - 14);
+      ctx.drawImage(
+        medalImgs[i],
+        panelX + 86,
+        ry + (rowH - iconSize) / 2,
+        iconSize,
+        iconSize
+      );
+
+      // Familiar & title text
+      const textX = panelX + 86 + iconSize + 18;
+      ctx.font = '700 22px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.fillStyle = isTop ? '#FFF2C2' : '#FFFFFF';
+      ctx.fillText(medal.familiarName, textX, ry + rowH / 2 - 2);
+
+      ctx.font = '500 17px "Inter", system-ui, sans-serif';
+      ctx.fillStyle = 'rgba(220, 236, 184, 0.82)';
+      ctx.fillText(`${medal.name}  ·  ${medal.familiarMeaning}`, textX, ry + rowH / 2 + 22);
+
+      // Right tier label
+      ctx.textAlign = 'right';
+      ctx.font = '700 14px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.fillStyle = isTop ? '#E5C15E' : isBottom ? '#B5D45D' : 'rgba(220, 236, 184, 0.6)';
+      ctx.fillText(
+        isTop ? 'TERATAS' : isBottom ? 'DASAR' : `TINGKAT ${medal.tier}`,
+        panelX + panelW - 46,
+        ry + rowH / 2 + 5
+      );
+      ctx.textAlign = 'left';
+    });
+
+    // Bottom caption inside panel
+    ctx.font = '500 15px "Inter", system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(220, 236, 184, 0.7)';
+    ctx.fillText('▼ Paling Bawah (Awal Bertumbuh)', panelX + 34, panelY + panelH - 18);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#E5C15E';
+    ctx.fillText('Lihat medali & familiar milikmu di lembar terakhir', panelX + panelW - 34, panelY + panelH - 18);
+    ctx.textAlign = 'left';
   } else if (slideIndex === 1) {
     // Attendance
     ctx.font = '600 22px "Plus Jakarta Sans", system-ui, sans-serif';
@@ -597,11 +691,12 @@ export async function renderWrappedSlideDataUrl(
       hy += 178;
     }
   } else {
-    // Final Slide: "Gelar Kamu Semester Ini" (Dark Keepsake Certificate — ZERO buttons/controls)
+    // Final Slide: "Gelar Kamu Semester Ini" + Personal Heartfelt Prayer (ZERO buttons/controls)
     const semesterTitle = resolveWrappedSemesterTitle(snapshot);
+    const personalPrayer = resolvePersonalPrayer(snapshot);
 
     // Subtle warm gold halo behind emblem & animal
-    const goldGlow = ctx.createRadialGradient(W * 0.5, 595, 24, W * 0.5, 595, 420);
+    const goldGlow = ctx.createRadialGradient(W * 0.5, 535, 24, W * 0.5, 535, 420);
     goldGlow.addColorStop(0, 'rgba(229, 193, 94, 0.20)');
     goldGlow.addColorStop(0.6, 'rgba(181, 212, 93, 0.08)');
     goldGlow.addColorStop(1, 'rgba(23, 26, 23, 0)');
@@ -610,30 +705,30 @@ export async function renderWrappedSlideDataUrl(
 
     // Centered Eyebrow
     ctx.textAlign = 'center';
-    ctx.font = '700 22px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.font = '700 20px "Plus Jakarta Sans", system-ui, sans-serif';
     ctx.fillStyle = '#E5C15E';
-    ctx.fillText('GELAR KAMU SEMESTER INI', W / 2, 208);
+    ctx.fillText('GELAR KAMU SEMESTER INI', W / 2, 198);
 
     // Student Name
-    ctx.font = '600 28px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.font = '600 25px "Plus Jakarta Sans", system-ui, sans-serif';
     ctx.fillStyle = '#DCECB8';
-    ctx.fillText(snapshot.student.fullName, W / 2, 254);
+    ctx.fillText(snapshot.student.fullName, W / 2, 238);
 
     // Large Title Typography
-    ctx.font = '700 58px "Fraunces", Georgia, serif';
+    ctx.font = '700 50px "Fraunces", Georgia, serif';
     ctx.fillStyle = '#FFF6D8';
-    const titleEndY = wrapText(ctx, semesterTitle.name, W / 2, 326, W - 180, 66, 2);
+    const titleEndY = wrapText(ctx, semesterTitle.name, W / 2, 298, W - 180, 56, 2);
 
     // Subtle gold hairline under title
-    const divY = Math.max(titleEndY - 10, 366);
+    const divY = Math.max(titleEndY - 12, 324);
     ctx.fillStyle = '#E5C15E';
-    ctx.fillRect(W / 2 - 58, divY, 116, 4);
+    ctx.fillRect(W / 2 - 54, divY, 108, 4);
 
     // Center artwork panel: Gold Stamp SVG + Familiar Animal SVG
-    const artTopY = divY + 26;
-    const panelH = 290;
+    const artTopY = divY + 20;
+    const panelH = 248;
     ctx.fillStyle = 'rgba(35, 40, 34, 0.86)';
-    drawRoundedRect(ctx, 96, artTopY, W - 192, panelH, 30);
+    drawRoundedRect(ctx, 96, artTopY, W - 192, panelH, 28);
     ctx.fill();
     ctx.strokeStyle = 'rgba(229, 193, 94, 0.34)';
     ctx.lineWidth = 2;
@@ -657,60 +752,71 @@ export async function renderWrappedSlideDataUrl(
     ctx.save();
     ctx.translate(310, artTopY + panelH / 2);
     ctx.rotate(-0.12);
-    ctx.drawImage(stampImg, -116, -116, 232, 232);
+    ctx.drawImage(stampImg, -102, -102, 204, 204);
     ctx.restore();
 
     // Subtle vertical divider between stamp & familiar
     ctx.strokeStyle = 'rgba(229, 193, 94, 0.22)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.moveTo(492, artTopY + 42);
-    ctx.lineTo(492, artTopY + panelH - 42);
+    ctx.moveTo(492, artTopY + 34);
+    ctx.lineTo(492, artTopY + panelH - 34);
     ctx.stroke();
 
     // Right: Familiar animal SVG + Name + Meaning
-    ctx.drawImage(animalImg, 566, artTopY + 14, 274, 192);
-    ctx.font = '700 26px "Fraunces", Georgia, serif';
+    ctx.drawImage(animalImg, 586, artTopY + 10, 234, 164);
+    ctx.font = '700 24px "Fraunces", Georgia, serif';
     ctx.fillStyle = '#FFFFFF';
-    ctx.fillText(`Familiar: ${semesterTitle.familiarName}`, 703, artTopY + 232);
+    ctx.fillText(`Familiar: ${semesterTitle.familiarName}`, 703, artTopY + 198);
 
-    ctx.font = '500 18px "Inter", system-ui, sans-serif';
+    ctx.font = '500 17px "Inter", system-ui, sans-serif';
     ctx.fillStyle = '#DCECB8';
-    wrapText(ctx, semesterTitle.familiarMeaning, 703, artTopY + 260, 380, 22, 2);
+    wrapText(ctx, semesterTitle.familiarMeaning, 703, artTopY + 224, 370, 20, 2);
 
     // Highlight metric caption
-    const metricY = artTopY + panelH + 40;
-    ctx.font = '700 22px "Plus Jakarta Sans", system-ui, sans-serif';
+    const metricY = artTopY + panelH + 34;
+    ctx.font = '700 20px "Plus Jakarta Sans", system-ui, sans-serif';
     ctx.fillStyle = '#B5D45D';
     ctx.fillText(semesterTitle.highlightMetric.toUpperCase(), W / 2, metricY);
 
     // Explanation Card (2–3 sentences citing real numbers)
-    const reasonCardY = metricY + 22;
-    const reasonCardH = 200;
+    const reasonCardY = metricY + 18;
+    const reasonCardH = 148;
     ctx.fillStyle = '#232822';
-    drawRoundedRect(ctx, 96, reasonCardY, W - 192, reasonCardH, 24);
+    drawRoundedRect(ctx, 96, reasonCardY, W - 192, reasonCardH, 22);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(181, 212, 93, 0.26)';
+    ctx.strokeStyle = 'rgba(181, 212, 93, 0.24)';
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
     ctx.textAlign = 'center';
-    ctx.font = '500 24px "Inter", system-ui, sans-serif';
+    ctx.font = '500 20px "Inter", system-ui, sans-serif';
     ctx.fillStyle = '#F5FAEA';
-    wrapText(ctx, semesterTitle.reasonText, W / 2, reasonCardY + 56, W - 260, 37, 4);
+    wrapText(ctx, semesterTitle.reasonText, W / 2, reasonCardY + 42, W - 250, 30, 4);
 
-    // Encouraging sentence for next semester
-    ctx.font = 'italic 500 23px "Fraunces", Georgia, serif';
+    // Personal Heartfelt Prayer & Wishes Card
+    const prayerCardY = reasonCardY + reasonCardH + 22;
+    const prayerCardH = 228;
+    ctx.fillStyle = 'rgba(32, 36, 29, 0.96)';
+    drawRoundedRect(ctx, 96, prayerCardY, W - 192, prayerCardH, 24);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(229, 193, 94, 0.40)';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    ctx.font = '700 17px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.fillStyle = '#E5C15E';
+    ctx.fillText("DO'A & HARAPAN BAIK UNTUKMU", W / 2, prayerCardY + 40);
+
+    ctx.font = 'italic 500 20px "Fraunces", Georgia, serif';
+    ctx.fillStyle = '#FFF7DF';
+    wrapText(ctx, personalPrayer, W / 2, prayerCardY + 80, W - 260, 31, 5);
+
+    // Subtle encouraging line below prayer card
+    const encY = Math.min(prayerCardY + prayerCardH + 38, H - 180);
+    ctx.font = 'italic 500 19px "Fraunces", Georgia, serif';
     ctx.fillStyle = '#EBD284';
-    wrapText(
-      ctx,
-      `“${semesterTitle.encouragement}”`,
-      W / 2,
-      reasonCardY + reasonCardH + 46,
-      W - 220,
-      34,
-      3
-    );
+    wrapText(ctx, `“${semesterTitle.encouragement}”`, W / 2, encY, W - 220, 26, 2);
 
     // Reset alignment for downstream callers
     ctx.textAlign = 'left';

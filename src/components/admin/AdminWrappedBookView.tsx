@@ -62,6 +62,7 @@ export function AdminWrappedBookView({
   const [downloadingIndex, setDownloadingIndex] = useState<number | null>(null);
   const [downloadedIndices, setDownloadedIndices] = useState<number[]>([]);
   const [downloadingAll, setDownloadingAll] = useState(false);
+  const [secondsLeft, setSecondsLeft] = useState(5);
 
   useEffect(() => {
     if (!open || !snapshot) return;
@@ -73,6 +74,7 @@ export function AdminWrappedBookView({
     setDirection('next');
     setFlipKey((k) => k + 1);
     setDownloadedIndices([]);
+    setSecondsLeft(5);
     setMuted(wrappedAudio.getMuted());
     wrappedAudio.startMusic();
 
@@ -82,11 +84,31 @@ export function AdminWrappedBookView({
     };
   }, [open, snapshot]);
 
+  useEffect(() => {
+    if (!open || !snapshot) return;
+    if (slideIndex >= totalSlides - 1) {
+      setSecondsLeft(0);
+      return;
+    }
+    setSecondsLeft(5);
+    const timer = window.setInterval(() => {
+      setSecondsLeft((prev) => {
+        if (prev <= 1) {
+          window.clearInterval(timer);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [open, snapshot, slideIndex, totalSlides]);
+
   const goToSlide = useCallback(
     (nextIndex: number) => {
       if (!snapshot) return;
       const clamped = Math.max(0, Math.min(totalSlides - 1, nextIndex));
       if (clamped === slideIndex) return;
+      if (clamped > slideIndex && secondsLeft > 0) return;
 
       const dir: 'next' | 'prev' = clamped > slideIndex ? 'next' : 'prev';
       setDirection(dir);
@@ -108,7 +130,7 @@ export function AdminWrappedBookView({
         setIsFlipping(false);
       }, 480);
     },
-    [slideIndex, snapshot, totalSlides]
+    [slideIndex, snapshot, totalSlides, secondsLeft]
   );
 
   useEffect(() => {
@@ -309,14 +331,14 @@ export function AdminWrappedBookView({
             <div className="relative flex-1 py-6 tablet:py-8 flex flex-col justify-center">
               {slideIndex === 0 && (
                 <div className="space-y-6">
-                  <div className="text-xs font-display font-semibold text-[#E5C15E] tracking-wide">
+                  <div className="text-xs font-display font-semibold text-[#E5C15E] tracking-wide animate-wrapped-text wrapped-delay-1">
                     {snapshot.periodLabel}
                   </div>
-                  <h1 className="font-book text-3xl tablet:text-5xl font-bold leading-[1.12] tracking-tight text-white [text-wrap:balance]">
+                  <h1 className="font-book text-3xl tablet:text-5xl font-bold leading-[1.12] tracking-tight text-white [text-wrap:balance] animate-wrapped-text wrapped-delay-2">
                     {snapshot.editionTitle}
                   </h1>
-                  <div className="w-16 h-1 bg-[#E5C15E] rounded-full" />
-                  <div className="space-y-1.5">
+                  <div className="w-16 h-1 bg-[#E5C15E] rounded-full animate-wrapped-text wrapped-delay-3" />
+                  <div className="space-y-1.5 animate-wrapped-text wrapped-delay-4">
                     <div className="text-xs text-[#DCECB8]/75">
                       Kilas balik perjalanan mengajar &amp; mengelola kelas untuk
                     </div>
@@ -329,7 +351,7 @@ export function AdminWrappedBookView({
                       Mahasiswa
                     </div>
                   </div>
-                  <p className="font-book text-base tablet:text-lg text-[#F5FAEA]/90 leading-relaxed pt-2 max-w-lg">
+                  <p className="font-book text-base tablet:text-lg text-[#F5FAEA]/90 leading-relaxed pt-2 max-w-lg animate-wrapped-text wrapped-delay-5">
                     {snapshot.closingQuote}
                   </p>
                 </div>
@@ -337,11 +359,11 @@ export function AdminWrappedBookView({
 
               {slideIndex === 1 && (
                 <div className="space-y-6">
-                  <h2 className="font-book text-2xl tablet:text-4xl font-bold text-[#20251D] leading-tight [text-wrap:balance]">
+                  <h2 className="font-book text-2xl tablet:text-4xl font-bold text-[#20251D] leading-tight [text-wrap:balance] animate-wrapped-text wrapped-delay-1">
                     {snapshot.attendance.headline}
                   </h2>
 
-                  <div className="flex items-baseline gap-4 flex-wrap">
+                  <div className="flex items-baseline gap-4 flex-wrap animate-wrapped-text wrapped-delay-2">
                     <span className="font-display text-6xl tablet:text-7xl font-extrabold text-[#2D6818] tabular-nums leading-none">
                       {snapshot.attendance.rate}%
                     </span>
@@ -351,7 +373,7 @@ export function AdminWrappedBookView({
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3 tabular-nums">
+                  <div className="grid grid-cols-2 gap-3 tabular-nums animate-wrapped-text wrapped-delay-3">
                     <div className="p-4 rounded-2xl bg-white border border-[#D5E4B6]">
                       <div className="text-xs text-[#6F7B68] font-medium">Sesi Pertemuan</div>
                       <div className="font-display text-2xl font-bold text-[#171A17] mt-1">
@@ -384,7 +406,7 @@ export function AdminWrappedBookView({
                     </div>
                   </div>
 
-                  <p className="text-sm tablet:text-base text-[#4E5849] leading-relaxed">
+                  <p className="text-sm tablet:text-base text-[#4E5849] leading-relaxed animate-wrapped-text wrapped-delay-4">
                     {snapshot.attendance.message}
                   </p>
                 </div>
@@ -392,11 +414,11 @@ export function AdminWrappedBookView({
 
               {slideIndex === 2 && (
                 <div className="space-y-6">
-                  <h2 className="font-book text-2xl tablet:text-4xl font-bold text-[#20251D] leading-tight [text-wrap:balance]">
+                  <h2 className="font-book text-2xl tablet:text-4xl font-bold text-[#20251D] leading-tight [text-wrap:balance] animate-wrapped-text wrapped-delay-1">
                     {snapshot.assignments.headline}
                   </h2>
 
-                  <div className="flex items-baseline gap-4 flex-wrap">
+                  <div className="flex items-baseline gap-4 flex-wrap animate-wrapped-text wrapped-delay-2">
                     <span className="font-display text-6xl tablet:text-7xl font-extrabold text-[#171A17] tabular-nums leading-none">
                       {snapshot.assignments.gradingRate}%
                     </span>
@@ -406,7 +428,7 @@ export function AdminWrappedBookView({
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3 tabular-nums">
+                  <div className="grid grid-cols-2 gap-3 tabular-nums animate-wrapped-text wrapped-delay-3">
                     <div className="p-4 rounded-2xl bg-white border border-[#D5E4B6]">
                       <div className="text-xs text-[#6F7B68] font-medium">Tugas Diterbitkan</div>
                       <div className="font-display text-2xl font-bold text-[#171A17] mt-1">
@@ -435,7 +457,7 @@ export function AdminWrappedBookView({
                     </div>
                   )}
 
-                  <p className="text-sm tablet:text-base text-[#4E5849] leading-relaxed">
+                  <p className="text-sm tablet:text-base text-[#4E5849] leading-relaxed animate-wrapped-text wrapped-delay-4">
                     {snapshot.assignments.message}
                   </p>
                 </div>
@@ -443,11 +465,11 @@ export function AdminWrappedBookView({
 
               {slideIndex === 3 && (
                 <div className="space-y-5">
-                  <h2 className="font-book text-2xl tablet:text-4xl font-bold text-[#20251D] leading-tight [text-wrap:balance]">
+                  <h2 className="font-book text-2xl tablet:text-4xl font-bold text-[#20251D] leading-tight [text-wrap:balance] animate-wrapped-text wrapped-delay-1">
                     {snapshot.engagement.headline}
                   </h2>
 
-                  <div className="flex items-baseline gap-4 flex-wrap">
+                  <div className="flex items-baseline gap-4 flex-wrap animate-wrapped-text wrapped-delay-2">
                     <span className="font-display text-5xl tablet:text-6xl font-extrabold text-[#2D6818] tabular-nums leading-none">
                       {snapshot.engagement.totalPointsAwarded.toLocaleString('id-ID')}
                     </span>
@@ -480,7 +502,7 @@ export function AdminWrappedBookView({
                     </div>
                   </div>
 
-                  <div className="divide-y divide-[#D5E4B6] border-t border-b border-[#D5E4B6] text-xs tablet:text-sm">
+                  <div className="divide-y divide-[#D5E4B6] border-t border-b border-[#D5E4B6] text-xs tablet:text-sm animate-wrapped-text wrapped-delay-3">
                     {[
                       { label: 'Absensi & Kehadiran', val: snapshot.engagement.pointsFromAttendance },
                       { label: 'Tugas & Penilaian', val: snapshot.engagement.pointsFromAssignments },
@@ -497,7 +519,7 @@ export function AdminWrappedBookView({
                     ))}
                   </div>
 
-                  <p className="text-sm text-[#4E5849] leading-relaxed">
+                  <p className="text-sm text-[#4E5849] leading-relaxed animate-wrapped-text wrapped-delay-4">
                     {snapshot.engagement.message}
                   </p>
                 </div>
@@ -505,11 +527,11 @@ export function AdminWrappedBookView({
 
               {slideIndex === 4 && (
                 <div className="space-y-5">
-                  <h2 className="font-book text-2xl tablet:text-4xl font-bold text-[#20251D] leading-tight [text-wrap:balance]">
+                  <h2 className="font-book text-2xl tablet:text-4xl font-bold text-[#20251D] leading-tight [text-wrap:balance] animate-wrapped-text wrapped-delay-1">
                     {snapshot.operations.headline}
                   </h2>
 
-                  <div className="p-5 rounded-2xl bg-[#171A17] text-white space-y-2">
+                  <div className="p-5 rounded-2xl bg-[#171A17] text-white space-y-2 animate-wrapped-text wrapped-delay-2">
                     <div className="text-xs font-display font-bold text-[#B5D45D] uppercase tracking-wider">
                       Sebaran Status Mahasiswa
                     </div>
@@ -565,7 +587,7 @@ export function AdminWrappedBookView({
                     </div>
                   </div>
 
-                  <p className="text-sm text-[#4E5849] leading-relaxed">
+                  <p className="text-sm text-[#4E5849] leading-relaxed animate-wrapped-text wrapped-delay-4">
                     {snapshot.operations.message}
                   </p>
                 </div>
@@ -573,15 +595,15 @@ export function AdminWrappedBookView({
 
               {slideIndex === 5 && (
                 <div className="space-y-5">
-                  <h2 className="font-book text-2xl tablet:text-4xl font-bold text-[#20251D] leading-tight [text-wrap:balance]">
+                  <h2 className="font-book text-2xl tablet:text-4xl font-bold text-[#20251D] leading-tight [text-wrap:balance] animate-wrapped-text wrapped-delay-1">
                     Sorotan Perjalanan Mengajarmu
                   </h2>
 
                   <div className="space-y-3">
-                    {snapshot.honors.map((honor) => (
+                    {snapshot.honors.map((honor, idx) => (
                       <div
                         key={honor.id}
-                        className="p-4 rounded-2xl bg-white border border-[#D5E4B6] flex items-start justify-between gap-4"
+                        className={`p-4 rounded-2xl bg-white border border-[#D5E4B6] flex items-start justify-between gap-4 animate-wrapped-text wrapped-delay-${Math.min(idx + 2, 6)}`}
                       >
                         <div className="flex items-start gap-3 min-w-0">
                           <div className="w-9 h-9 rounded-xl bg-[#DCECB8] text-[#2D6818] flex items-center justify-center shrink-0 mt-0.5">
@@ -631,16 +653,16 @@ export function AdminWrappedBookView({
                   </div>
 
                   <div className="relative z-20 text-center space-y-1.5">
-                    <div className="text-[11px] font-display font-bold tracking-[0.18em] uppercase text-[#E5C15E]">
+                    <div className="text-[11px] font-display font-bold tracking-[0.18em] uppercase text-[#E5C15E] animate-wrapped-text wrapped-delay-1">
                       Gelar Pengajar Semester Ini
                     </div>
-                    <div className="text-sm tablet:text-base font-display font-semibold text-[#DCECB8]">
+                    <div className="text-sm tablet:text-base font-display font-semibold text-[#DCECB8] animate-wrapped-text wrapped-delay-2">
                       {snapshot.admin.fullName}
                     </div>
-                    <h2 className="font-book text-3xl tablet:text-[42px] font-bold text-[#FFF6D8] leading-[1.1] tracking-tight [text-wrap:balance] pt-0.5">
+                    <h2 className="font-book text-3xl tablet:text-[42px] font-bold text-[#FFF6D8] leading-[1.1] tracking-tight [text-wrap:balance] pt-0.5 animate-wrapped-text wrapped-delay-3">
                       {snapshot.semesterTitle.name}
                     </h2>
-                    <div className="mx-auto w-16 h-0.5 bg-[#E5C15E]/80 rounded-full mt-2" />
+                    <div className="mx-auto w-16 h-0.5 bg-[#E5C15E]/80 rounded-full mt-2 animate-wrapped-text wrapped-delay-3" />
                   </div>
 
                   <div className="relative z-20 rounded-2xl bg-[#232822]/90 border border-[#E5C15E]/30 px-4 py-5 tablet:px-6 tablet:py-6 flex flex-col tablet:flex-row items-center justify-center gap-5 tablet:gap-7">
@@ -674,13 +696,13 @@ export function AdminWrappedBookView({
                   </div>
 
                   <div className="relative z-20 space-y-2.5 text-center px-1 tablet:px-3">
-                    <div className="text-[11px] font-display font-bold tracking-wider uppercase text-[#B5D45D]">
+                    <div className="text-[11px] font-display font-bold tracking-wider uppercase text-[#B5D45D] animate-wrapped-text wrapped-delay-5">
                       {snapshot.semesterTitle.highlightMetric}
                     </div>
-                    <p className="text-xs tablet:text-sm text-[#F5FAEA]/95 leading-relaxed">
+                    <p className="text-xs tablet:text-sm text-[#F5FAEA]/95 leading-relaxed animate-wrapped-text wrapped-delay-6">
                       {snapshot.semesterTitle.reasonText}
                     </p>
-                    <p className="font-book italic text-xs tablet:text-sm text-[#EBD284] leading-relaxed pt-0.5">
+                    <p className="font-book italic text-xs tablet:text-sm text-[#EBD284] leading-relaxed pt-0.5 animate-wrapped-text wrapped-delay-7">
                       “{snapshot.semesterTitle.encouragement}”
                     </p>
                   </div>
@@ -766,27 +788,44 @@ export function AdminWrappedBookView({
 
       {/* Bottom Navigation */}
       <footer className="relative z-20 shrink-0 px-4 tablet:px-8 py-4 border-t border-white/10 bg-[#101210]/95">
+        {!isLast && (
+          <div
+            aria-hidden="true"
+            className="absolute inset-x-0 top-0 h-[2px] bg-white/10 overflow-hidden"
+          >
+            <div
+              key={`admin-timer-${flipKey}`}
+              className="h-full bg-[#E5C15E] animate-wrapped-timer-bar"
+            />
+          </div>
+        )}
         <div className="max-w-[680px] mx-auto flex flex-col gap-3">
           <div
             className="flex items-center justify-center gap-2"
             role="tablist"
             aria-label="Pilih lembar Wrapped Admin"
           >
-            {ADMIN_WRAPPED_SLIDE_TITLES.map((title, idx) => (
-              <button
-                key={title}
-                type="button"
-                role="tab"
-                aria-selected={slideIndex === idx}
-                aria-label={`Buka lembar ${idx + 1}: ${title}`}
-                onClick={() => goToSlide(idx)}
-                className={`h-2 rounded-full transition-all cursor-pointer ${
-                  slideIndex === idx
-                    ? 'w-7 bg-[#E5C15E]'
-                    : 'w-2 bg-white/25 hover:bg-white/45'
-                }`}
-              />
-            ))}
+            {ADMIN_WRAPPED_SLIDE_TITLES.map((title, idx) => {
+              const lockedForward = idx > slideIndex && secondsLeft > 0;
+              return (
+                <button
+                  key={title}
+                  type="button"
+                  role="tab"
+                  disabled={lockedForward}
+                  aria-selected={slideIndex === idx}
+                  aria-label={`Buka lembar ${idx + 1}: ${title}`}
+                  onClick={() => goToSlide(idx)}
+                  className={`h-2 rounded-full transition-all ${
+                    lockedForward ? 'cursor-not-allowed opacity-35' : 'cursor-pointer'
+                  } ${
+                    slideIndex === idx
+                      ? 'w-7 bg-[#E5C15E]'
+                      : 'w-2 bg-white/25 hover:bg-white/45'
+                  }`}
+                />
+              );
+            })}
           </div>
 
           <div className="flex items-center justify-between gap-3">
@@ -812,10 +851,17 @@ export function AdminWrappedBookView({
             ) : (
               <button
                 type="button"
+                disabled={secondsLeft > 0}
                 onClick={() => goToSlide(slideIndex + 1)}
-                className="h-11 px-5 tablet:px-6 rounded-full bg-[#E5C15E] hover:bg-[#F0CF72] text-[#171A17] text-xs tablet:text-sm font-display font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                className="h-11 px-5 tablet:px-6 rounded-full bg-[#E5C15E] hover:bg-[#F0CF72] text-[#171A17] text-xs tablet:text-sm font-display font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap tabular-nums"
               >
-                <span>{isFirst ? 'Buka Lembaran' : 'Lembar Selanjutnya'}</span>
+                <span>
+                  {secondsLeft > 0
+                    ? `Tunggu ${secondsLeft}d...`
+                    : isFirst
+                      ? 'Buka Lembaran'
+                      : 'Lembar Selanjutnya'}
+                </span>
                 <ChevronRight className="w-4 h-4" />
               </button>
             )}
